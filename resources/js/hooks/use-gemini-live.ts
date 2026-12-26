@@ -34,6 +34,49 @@ interface LiveToolResponse {
 const TARGET_INPUT_RATE = 16000;
 const OUTPUT_SAMPLE_RATE = 24000;
 
+/** Crisp ChatGPT-style rising chime when Live Voice mic activates (pure Web Audio, zero external files). */
+function playLiveSound(kind: 'activate' | 'deactivate' | 'booked') {
+    try {
+        const AudioCtx =
+            window.AudioContext ||
+            (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const now = ctx.currentTime;
+
+        const playTone = (freq: number, startOffset: number, duration: number, peakGain: number) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now + startOffset);
+            gain.gain.setValueAtTime(0.0001, now + startOffset);
+            gain.gain.exponentialRampToValueAtTime(peakGain, now + startOffset + 0.018);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + duration);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + startOffset);
+            osc.stop(now + startOffset + duration + 0.02);
+        };
+
+        if (kind === 'activate') {
+            playTone(523.25, 0, 0.14, 0.16); // C5
+            playTone(783.99, 0.08, 0.2, 0.18); // G5
+        } else if (kind === 'deactivate') {
+            playTone(659.25, 0, 0.12, 0.12); // E5
+            playTone(440.0, 0.07, 0.16, 0.11); // A4
+        } else {
+            playTone(587.33, 0, 0.12, 0.14); // D5
+            playTone(880.0, 0.09, 0.22, 0.16); // A5
+        }
+
+        window.setTimeout(() => {
+            void ctx.close().catch(() => {});
+        }, 450);
+    } catch {
+        // ignore if audio autoplay blocked
+    }
+}
+
 function downsampleToInt16(input: Float32Array, inputRate: number, targetRate: number): Int16Array {
     if (inputRate === targetRate) {
         const out = new Int16Array(input.length);
@@ -180,6 +223,9 @@ export function useGeminiLive(lang: 'en' | 'hi') {
             streamRef.current = null;
         }
         if (wsRef.current) {
+            if (wsRef.current.readyState === WebSocket.OPEN) {
+                playLiveSound('deactivate');
+            }
             wsRef.current.onopen = null;
             wsRef.current.onmessage = null;
             wsRef.current.onerror = null;
@@ -272,7 +318,10 @@ export function useGeminiLive(lang: 'en' | 'hi') {
                     setAwaitingConfirm(Boolean(data.awaiting_confirm));
                     setConfirmCount(data.confirm_count ?? 0);
                     if (data.draft) setDraft(data.draft);
-                    if (data.booked_code) setBookedCode(data.booked_code);
+                    if (data.booked_code) {
+                        setBookedCode(data.booked_code);
+                        playLiveSound('booked');
+                    }
 
                     responses.push({
                         id: fc.id,
@@ -405,6 +454,7 @@ export function useGeminiLive(lang: 'en' | 'hi') {
 
                     if (msg.setupComplete) {
                         setState('listening');
+                        playLiveSound('activate');
 
                         // Start streaming 16kHz PCM mic frames to Gemini Live
                         const source = captureCtx.createMediaStreamSource(stream);
