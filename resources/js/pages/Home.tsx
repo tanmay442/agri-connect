@@ -90,26 +90,26 @@ export default function Home({
                             alt="Indore farmland"
                             className="h-full w-full object-cover object-center"
                         />
-                        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#FCF6DF] via-[#FCF6DF]/75 to-transparent" />
+                        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-background via-background/75 to-transparent" />
                     </div>
                 }
             >
                 <div className="space-y-6">
                     {/* One main action per screen: Speak (mic) / Book Machine — Mustard #D9AE35 with Deep Teal text */}
-                    <Card className="bg-[#FFFDF4] border-2 border-[#95B08C] shadow-none">
+                    <Card>
                         <CardContent className="flex flex-col items-center gap-4 py-8 text-center">
                             <Link
                                 href="/bookings"
-                                className="flex size-20 items-center justify-center rounded-full bg-[#D9AE35] text-[#16393F] border-2 border-[#16393F] transition-transform hover:scale-105"
+                                className="flex size-20 items-center justify-center rounded-full bg-mustard text-foreground border-2 border-teal transition-transform hover:scale-105"
                                 aria-label={lang === 'hi' ? 'मशीन बुक करें' : 'Book a machine'}
                             >
                                 <Mic className="size-9" />
                             </Link>
                             <div>
-                                <div className="text-xl font-bold text-[#16393F]">
+                                <div className="text-xl font-bold text-foreground">
                                     {lang === 'hi' ? 'बोलकर या चुनकर मशीन बुक करें' : 'Speak or Choose to Book a Machine'}
                                 </div>
-                                <p className="mt-1 text-base text-[#3D5F63]">
+                                <p className="mt-1 text-base text-muted-foreground">
                                     {lang === 'hi'
                                         ? 'ट्रैक्टर, सीड ड्रिल, हार्वेस्टर या स्प्रेयर — 4 आसान कदम में'
                                         : 'Tractor, Seed Drill, Harvester, or Small Tool in 4 visual steps'}
@@ -117,7 +117,7 @@ export default function Home({
                             </div>
                             <Link
                                 href="/bookings"
-                                className="inline-flex min-h-12 items-center gap-2 rounded-md bg-[#D9AE35] px-7 text-base font-bold text-[#16393F] hover:bg-[#c99e28]"
+                                className="inline-flex min-h-12 items-center gap-2 rounded-md bg-mustard px-7 text-base font-bold text-foreground hover:bg-mustard/85"
                             >
                                 <PlusCircle className="size-5" />
                                 <span>{lang === 'hi' ? 'मशीन चुनें' : 'Choose Machine'}</span>
@@ -127,7 +127,7 @@ export default function Home({
 
                     {/* Tractor Progress Bar: Asked -> Confirmed -> On the way -> Done */}
                     {latestBooking ? (
-                        <Card className="bg-[#FFFDF4] border-2 border-[#95B08C] shadow-none">
+                        <Card>
                             <CardHeader>
                                 <div className="flex flex-wrap items-start justify-between gap-4">
                                     <div className="flex items-center gap-4">
@@ -135,15 +135,15 @@ export default function Home({
                                             <img
                                                 src="/images/spot-confirmed-tractor.jpg"
                                                 alt="Tractor arriving"
-                                                className="size-20 rounded-lg object-contain bg-[#FCF6DF] p-1 border border-[#95B08C]"
+                                                className="size-20 rounded-lg object-contain bg-background p-1 border border-sage"
                                             />
                                         )}
                                         <div>
-                                            <CardTitle className="text-lg font-bold text-[#16393F]">
+                                            <CardTitle className="text-lg font-bold text-foreground">
                                                 {lang === 'hi' ? 'आपकी अगली बुकिंग' : 'Your Latest Booking'} ·{' '}
                                                 {latestBooking.booking_code}
                                             </CardTitle>
-                                            <CardDescription className="text-base text-[#3D5F63]">
+                                            <CardDescription className="text-base text-muted-foreground">
                                                 {latestBooking.service
                                                     ? lang === 'hi'
                                                         ? latestBooking.service.name_hi
@@ -162,7 +162,7 @@ export default function Home({
                                                 `आपकी बुकिंग ${latestBooking.service?.name_hi ?? 'मशीन'} के लिए ${latestBooking.preferred_date} को दर्ज है। स्थिति ${PROGRESS_STEPS[currentStep].hi} है।`,
                                             )
                                         }
-                                        className="min-h-12 border-[#16393F] bg-white text-base text-[#16393F]"
+                                        className="min-h-12 border-teal bg-white text-base text-foreground"
                                     >
                                         <Volume2 className="size-5" />
                                         <span>{lang === 'hi' ? 'सुनें' : 'Read aloud'}</span>
@@ -178,14 +178,16 @@ export default function Home({
                                                 <div
                                                     className={cn(
                                                         'h-2.5 rounded-full transition-colors',
-                                                        reached ? 'bg-[#2F6B54]' : 'bg-[#95B08C]/40',
+                                                        reached ? 'bg-leaf' : 'bg-sage/40',
                                                     )}
                                                 />
                                                 <div className="flex items-center gap-1 text-sm">
-                                                    {reached && <Check className="size-4 text-[#2F6B54] shrink-0" />}
+                                                    {reached && <Check className="size-4 text-leaf shrink-0" />}
                                                     <span
                                                         className={
-                                                            reached ? 'font-semibold text-[#16393F]' : 'text-[#3D5F63]'
+                                                            reached
+                                                                ? 'font-semibold text-foreground'
+                                                                : 'text-muted-foreground'
                                                         }
                                                     >
                                                         {lang === 'hi' ? st.hi : st.en}
@@ -195,16 +197,16 @@ export default function Home({
                                         );
                                     })}
                                 </div>
-                                <div className="flex flex-wrap items-center justify-between gap-2 text-base text-[#3D5F63] pt-3 border-t border-[#95B08C]">
+                                <div className="flex flex-wrap items-center justify-between gap-2 text-base text-muted-foreground pt-3 border-t border-sage">
                                     <span>
                                         {lang === 'hi' ? 'किराया दर' : 'Quoted rate'}:{' '}
-                                        <strong className="text-[#16393F] tabular-nums">
+                                        <strong className="text-foreground tabular-nums">
                                             {formatInr(latestBooking.quoted_rate_paise)}
                                         </strong>
                                     </span>
                                     <span>
                                         {lang === 'hi' ? 'प्राथमिकता अंक' : 'Queue points'}:{' '}
-                                        <strong className="text-[#16393F] tabular-nums">
+                                        <strong className="text-foreground tabular-nums">
                                             {latestBooking.priority_score}
                                         </strong>
                                     </span>
@@ -212,16 +214,16 @@ export default function Home({
                             </CardContent>
                         </Card>
                     ) : (
-                        <div className="halftone rounded-xl border-2 border-[#95B08C] p-6 text-center space-y-3">
+                        <div className="halftone rounded-xl border-2 border-sage p-6 text-center space-y-3">
                             <img
                                 src="/images/spot-empty-field.jpg"
                                 alt="Empty field illustration"
                                 className="mx-auto size-36 object-contain"
                             />
-                            <div className="text-lg font-bold text-[#16393F]">
+                            <div className="text-lg font-bold text-foreground">
                                 {lang === 'hi' ? 'अभी कोई बुकिंग नहीं है' : 'No active bookings yet'}
                             </div>
-                            <p className="text-base text-[#3D5F63]">
+                            <p className="text-base text-muted-foreground">
                                 {lang === 'hi'
                                     ? 'ऊपर दिए बटन से ट्रैक्टर, सीड ड्रिल या हार्वेस्टर बुक करें।'
                                     : 'Tap the button above to book a tractor, seed drill, or harvester.'}
@@ -231,7 +233,7 @@ export default function Home({
 
                     {/* Quick visual machine picture cards */}
                     <section className="space-y-3">
-                        <h2 className="text-base font-bold text-[#16393F]">
+                        <h2 className="text-base font-bold text-foreground">
                             {lang === 'hi' ? 'उपलब्ध मशीनें व किराया' : 'Available Machines & Rates'}
                         </h2>
                         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
@@ -239,13 +241,13 @@ export default function Home({
                                 <Link
                                     key={svc.id}
                                     href="/bookings"
-                                    className="rounded-xl border-2 border-[#95B08C] bg-[#FFFDF4] p-4 transition-colors hover:border-[#16393F]"
+                                    className="rounded-xl border-2 border-sage bg-card p-4 transition-colors hover:border-teal"
                                 >
-                                    <ServiceLineArt slug={svc.slug} className="size-12 text-[#16393F]" />
-                                    <div className="mt-3 text-base font-bold text-[#16393F]">
+                                    <ServiceLineArt slug={svc.slug} className="size-12 text-foreground" />
+                                    <div className="mt-3 text-base font-bold text-foreground">
                                         {lang === 'hi' ? svc.name_hi : svc.name_en}
                                     </div>
-                                    <div className="mt-1 text-base font-semibold text-[#2F6B54] tabular-nums">
+                                    <div className="mt-1 text-base font-semibold text-leaf tabular-nums">
                                         {formatInr(svc.rate_paise)} / {unitLabel(svc.billing_unit, lang)}
                                     </div>
                                 </Link>
@@ -272,7 +274,7 @@ export default function Home({
                 <div className="flex items-center gap-3">
                     <Link
                         href="/bookings"
-                        className="inline-flex min-h-12 items-center gap-2 rounded-md bg-[#D9AE35] px-5 text-base font-bold text-[#16393F] hover:bg-[#c99e28]"
+                        className="inline-flex min-h-12 items-center gap-2 rounded-md bg-mustard px-5 text-base font-bold text-foreground hover:bg-mustard/85"
                     >
                         <PlusCircle className="size-5" />
                         <span>{lang === 'hi' ? 'नई बुकिंग' : 'New Booking'}</span>
@@ -280,7 +282,7 @@ export default function Home({
                     {user?.role !== 'sarpanch' && (
                         <Link
                             href="/schedule"
-                            className="inline-flex min-h-12 items-center gap-2 rounded-md border-2 border-[#16393F] bg-[#FFFDF4] px-5 text-base font-semibold text-[#16393F] hover:bg-[#16393F] hover:text-[#FCF6DF]"
+                            className="inline-flex min-h-12 items-center gap-2 rounded-md border-2 border-teal bg-card px-5 text-base font-semibold text-foreground hover:bg-teal hover:text-background"
                         >
                             <CalendarClock className="size-5" />
                             <span>{lang === 'hi' ? 'लाइन व शेड्यूल' : 'Open Schedule'}</span>
@@ -292,42 +294,42 @@ export default function Home({
             <div className="space-y-8">
                 {/* High-signal summary strip */}
                 <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-                    <Card className="bg-[#FFFDF4] border-2 border-[#95B08C] shadow-none">
+                    <Card>
                         <CardHeader className="pb-2">
-                            <CardDescription className="text-sm font-medium text-[#3D5F63]">
+                            <CardDescription className="text-sm font-medium text-muted-foreground">
                                 {lang === 'hi' ? 'प्रतीक्षा में बुकिंग' : 'Waiting Requests'}
                             </CardDescription>
-                            <CardTitle className="text-3xl font-bold text-[#16393F] tabular-nums">
+                            <CardTitle className="text-3xl font-bold text-foreground tabular-nums">
                                 {stats.waiting_count}
                             </CardTitle>
                         </CardHeader>
                     </Card>
-                    <Card className="bg-[#FFFDF4] border-2 border-[#95B08C] shadow-none">
+                    <Card>
                         <CardHeader className="pb-2">
-                            <CardDescription className="text-sm font-medium text-[#3D5F63]">
+                            <CardDescription className="text-sm font-medium text-muted-foreground">
                                 {lang === 'hi' ? 'कुल मशीनें व औज़ार' : 'Fleet & Tools'}
                             </CardDescription>
-                            <CardTitle className="text-3xl font-bold text-[#16393F] tabular-nums">
+                            <CardTitle className="text-3xl font-bold text-foreground tabular-nums">
                                 {stats.machines_count}
                             </CardTitle>
                         </CardHeader>
                     </Card>
-                    <Card className="bg-[#FFFDF4] border-2 border-[#95B08C] shadow-none">
+                    <Card>
                         <CardHeader className="pb-2">
-                            <CardDescription className="text-sm font-medium text-[#3D5F63]">
+                            <CardDescription className="text-sm font-medium text-muted-foreground">
                                 {lang === 'hi' ? 'पंजीकृत किसान' : 'Registered Farmers'}
                             </CardDescription>
-                            <CardTitle className="text-3xl font-bold text-[#16393F] tabular-nums">
+                            <CardTitle className="text-3xl font-bold text-foreground tabular-nums">
                                 {stats.farmers_count}
                             </CardTitle>
                         </CardHeader>
                     </Card>
-                    <Card className="bg-[#FFFDF4] border-2 border-[#95B08C] shadow-none">
+                    <Card>
                         <CardHeader className="pb-2">
-                            <CardDescription className="text-sm font-medium text-[#3D5F63]">
+                            <CardDescription className="text-sm font-medium text-muted-foreground">
                                 {lang === 'hi' ? 'सत्यापन बाकी गाँव' : 'Unverified Villages'}
                             </CardDescription>
-                            <CardTitle className="text-3xl font-bold text-[#16393F] tabular-nums">
+                            <CardTitle className="text-3xl font-bold text-foreground tabular-nums">
                                 {stats.unverified_villages}
                             </CardTitle>
                         </CardHeader>
@@ -336,19 +338,19 @@ export default function Home({
 
                 <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
                     {/* Waiting Queue Preview */}
-                    <Card className="lg:col-span-7 bg-[#FFFDF4] border-2 border-[#95B08C] shadow-none">
+                    <Card className="lg:col-span-7">
                         <CardHeader className="flex flex-row items-center justify-between">
                             <div>
-                                <CardTitle className="text-lg font-bold text-[#16393F]">
+                                <CardTitle className="text-lg font-bold text-foreground">
                                     {lang === 'hi' ? 'प्राथमिकता कतार (शीर्ष अनुरोध)' : 'Top Priority Queue Requests'}
                                 </CardTitle>
-                                <CardDescription className="text-sm text-[#3D5F63]">
+                                <CardDescription className="text-sm text-muted-foreground">
                                     {lang === 'hi'
                                         ? 'अंक के आधार पर क्रमबद्ध — शेड्यूल पेज से मशीन आवंटित करें'
                                         : 'Ordered by fair priority score — assign machines from Schedule'}
                                 </CardDescription>
                             </div>
-                            <Link href="/schedule" className="text-sm font-semibold text-[#2F6B54] underline">
+                            <Link href="/schedule" className="text-sm font-semibold text-leaf underline">
                                 {lang === 'hi' ? 'सभी देखें' : 'View all'}
                             </Link>
                         </CardHeader>
@@ -360,31 +362,31 @@ export default function Home({
                                         alt="Empty queue"
                                         className="mx-auto size-28 object-contain"
                                     />
-                                    <p className="text-base text-[#3D5F63]">
+                                    <p className="text-base text-muted-foreground">
                                         {lang === 'hi' ? 'कोई प्रतीक्षा बुकिंग नहीं है।' : 'No waiting bookings right now.'}
                                     </p>
                                 </div>
                             ) : (
-                                <div className="divide-y divide-[#95B08C]/50">
+                                <div className="divide-y divide-sage/50">
                                     {waiting_bookings.map((b) => (
                                         <div key={b.id} className="flex items-center justify-between gap-4 py-3.5">
                                             <div className="min-w-0">
-                                                <div className="flex items-center gap-2 text-base font-semibold text-[#16393F]">
+                                                <div className="flex items-center gap-2 text-base font-semibold text-foreground">
                                                     <span className="truncate">{b.farmer?.name ?? 'Farmer'}</span>
-                                                    <span className="text-xs font-mono text-[#3D5F63]">
+                                                    <span className="text-xs font-mono text-muted-foreground">
                                                         {b.booking_code}
                                                     </span>
                                                 </div>
-                                                <div className="text-sm text-[#3D5F63]">
+                                                <div className="text-sm text-muted-foreground">
                                                     {b.service?.name_en ?? 'Service'} · {b.field?.name ?? 'Field'} ·{' '}
                                                     {b.preferred_date}
                                                 </div>
                                             </div>
                                             <div className="text-right shrink-0">
-                                                <div className="text-base font-bold tabular-nums text-[#2F6B54]">
+                                                <div className="text-base font-bold tabular-nums text-leaf">
                                                     {b.priority_score} pts
                                                 </div>
-                                                <div className="text-sm text-[#3D5F63] tabular-nums">
+                                                <div className="text-sm text-muted-foreground tabular-nums">
                                                     {formatInr(b.quoted_rate_paise)}
                                                 </div>
                                             </div>
@@ -397,33 +399,31 @@ export default function Home({
 
                     {/* Active Assignments + Recent Audit */}
                     <div className="lg:col-span-5 space-y-6">
-                        <Card className="bg-[#FFFDF4] border-2 border-[#95B08C] shadow-none">
+                        <Card>
                             <CardHeader>
-                                <CardTitle className="flex items-center gap-2 text-lg font-bold text-[#16393F]">
-                                    <Tractor className="size-5 text-[#2F6B54]" />
+                                <CardTitle className="flex items-center gap-2 text-lg font-bold text-foreground">
+                                    <Tractor className="size-5 text-leaf" />
                                     <span>{lang === 'hi' ? 'निर्धारित मशीन कार्य' : 'Scheduled Assignments'}</span>
                                 </CardTitle>
                             </CardHeader>
                             <CardContent>
                                 {active_assignments.length === 0 ? (
-                                    <p className="py-4 text-base text-[#3D5F63]">
+                                    <p className="py-4 text-base text-muted-foreground">
                                         {lang === 'hi'
                                             ? 'अभी कोई असाइनमेंट तय नहीं हुआ है।'
                                             : 'No machine slots assigned yet.'}
                                     </p>
                                 ) : (
-                                    <div className="divide-y divide-[#95B08C]/50">
+                                    <div className="divide-y divide-sage/50">
                                         {active_assignments.map((a) => (
                                             <div key={a.id} className="py-3 text-base">
                                                 <div className="flex items-center justify-between">
-                                                    <span className="font-semibold text-[#16393F]">
+                                                    <span className="font-semibold text-foreground">
                                                         {a.machine?.code} — {a.machine?.name}
                                                     </span>
-                                                    <span className="text-sm font-medium text-[#2F6B54]">
-                                                        {a.status}
-                                                    </span>
+                                                    <span className="text-sm font-medium text-leaf">{a.status}</span>
                                                 </div>
-                                                <div className="text-sm text-[#3D5F63]">
+                                                <div className="text-sm text-muted-foreground">
                                                     {a.operator?.name ?? 'Unassigned operator'} ·{' '}
                                                     {a.starts_at.slice(0, 16).replace('T', ' ')}
                                                 </div>
@@ -434,25 +434,25 @@ export default function Home({
                             </CardContent>
                         </Card>
 
-                        <Card className="bg-[#FFFDF4] border-2 border-[#95B08C] shadow-none">
+                        <Card>
                             <CardHeader>
-                                <CardTitle className="flex items-center gap-2 text-lg font-bold text-[#16393F]">
-                                    <Users className="size-5 text-[#2F6B54]" />
+                                <CardTitle className="flex items-center gap-2 text-lg font-bold text-foreground">
+                                    <Users className="size-5 text-leaf" />
                                     <span>{lang === 'hi' ? 'ऑडिट लॉग (हाल के बदलाव)' : 'Recent Audit Trail'}</span>
                                 </CardTitle>
                             </CardHeader>
                             <CardContent>
                                 {recent_audit.length === 0 ? (
-                                    <p className="text-base text-[#3D5F63]">No audit entries yet.</p>
+                                    <p className="text-base text-muted-foreground">No audit entries yet.</p>
                                 ) : (
                                     <div className="space-y-3">
                                         {recent_audit.slice(0, 5).map((entry) => (
                                             <div key={entry.id} className="text-sm">
-                                                <div className="font-semibold text-[#16393F]">{entry.summary}</div>
+                                                <div className="font-semibold text-foreground">{entry.summary}</div>
                                                 {entry.reason && (
-                                                    <div className="text-[#3D5F63]">Reason: {entry.reason}</div>
+                                                    <div className="text-muted-foreground">Reason: {entry.reason}</div>
                                                 )}
-                                                <Separator className="mt-2 bg-[#95B08C]/50" />
+                                                <Separator className="mt-2 bg-sage/50" />
                                             </div>
                                         ))}
                                     </div>

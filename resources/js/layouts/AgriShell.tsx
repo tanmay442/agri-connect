@@ -1,11 +1,49 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { CalendarClock, HelpCircle, History, Home, Languages, LogOut, PlusCircle, Tractor, Users } from 'lucide-react';
-import type { ReactNode } from 'react';
+import {
+    BookOpenText,
+    CalendarClock,
+    CheckCircle2,
+    ChevronRight,
+    CloudRain,
+    HelpCircle,
+    History,
+    Home,
+    Languages,
+    LogOut,
+    PlusCircle,
+    Tractor,
+    Users,
+    type LucideIcon,
+} from 'lucide-react';
+import type { CSSProperties, ReactNode } from 'react';
 import { useState } from 'react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Separator } from '@/components/ui/separator';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import {
+    Sidebar,
+    SidebarContent,
+    SidebarFooter,
+    SidebarGroup,
+    SidebarGroupContent,
+    SidebarGroupLabel,
+    SidebarHeader,
+    SidebarInset,
+    SidebarMenu,
+    SidebarMenuButton,
+    SidebarMenuItem,
+    SidebarMenuSub,
+    SidebarMenuSubButton,
+    SidebarMenuSubItem,
+    SidebarProvider,
+    SidebarSeparator,
+    SidebarTrigger,
+} from '@/components/ui/sidebar';
+import { sectionFromUrl } from '@/hooks/use-section';
 import { cn } from '@/lib/utils';
-import { roleLabel, type SharedProps } from '@/types';
+import { roleLabel, type SharedProps, type UserRole } from '@/types';
+
+type Lang = 'hi' | 'en';
 
 interface AgriShellProps {
     title: string;
@@ -13,8 +51,100 @@ interface AgriShellProps {
     actions?: ReactNode;
     banner?: ReactNode;
     children: ReactNode;
-    lang?: 'hi' | 'en';
-    onLangChange?: (lang: 'hi' | 'en') => void;
+    lang?: Lang;
+    onLangChange?: (lang: Lang) => void;
+}
+
+interface NavSection {
+    section: string;
+    hi: string;
+    en: string;
+    roles?: UserRole[];
+}
+
+interface NavItem {
+    href: string;
+    matches?: string[];
+    hi: string;
+    en: string;
+    icon: LucideIcon;
+    roles?: UserRole[];
+    sections?: NavSection[];
+}
+
+const MANAGERS: UserRole[] = ['manager', 'owner'];
+const BACK_OFFICE: UserRole[] = ['manager', 'owner', 'mechanic'];
+
+/** Every page sub-section lives here, so pages never need their own tab strip. */
+const STAFF_NAV: NavItem[] = [
+    { href: '/home', hi: 'होम', en: 'Home', icon: Home },
+    {
+        href: '/bookings',
+        matches: ['/bookings', '/book'],
+        hi: 'मशीन बुकिंग',
+        en: 'Book Machine',
+        icon: PlusCircle,
+        sections: [
+            { section: 'single', hi: 'एकल बुकिंग (4 कदम)', en: 'Single Booking (4 Steps)' },
+            {
+                section: 'group',
+                hi: 'सरपंच समूह बुकिंग',
+                en: 'Sarpanch Group Booking',
+                roles: ['sarpanch', 'manager', 'owner'],
+            },
+        ],
+    },
+    {
+        href: '/farmers',
+        hi: 'किसान व खेत',
+        en: 'Farmers & Fields',
+        icon: Users,
+        sections: [
+            { section: 'fields', hi: 'किसान व खेत', en: 'Farmers & Fields' },
+            { section: 'villages', hi: 'गाँव व बीघा नियम', en: 'Villages & Bigha Rules', roles: MANAGERS },
+        ],
+    },
+    {
+        href: '/schedule',
+        hi: 'कतार व शेड्यूल',
+        en: 'Queue & Schedule',
+        icon: CalendarClock,
+        roles: BACK_OFFICE,
+        sections: [
+            { section: 'queue', hi: 'निष्पक्ष कतार', en: 'Fair Queue' },
+            { section: 'assignments', hi: 'तय स्लॉट', en: 'Scheduled Slots' },
+            { section: 'jumps', hi: 'प्राथमिकता अनुरोध', en: 'Jump Requests' },
+            { section: 'rates', hi: 'सेवा दरें', en: 'Service Rates' },
+            { section: 'audit', hi: 'ऑडिट लॉग', en: 'Audit Log' },
+        ],
+    },
+    {
+        href: '/jobs',
+        hi: 'फील्ड जॉब व डीज़ल',
+        en: 'Field Jobs & Diesel',
+        icon: Tractor,
+        roles: BACK_OFFICE,
+        sections: [
+            { section: 'jobs', hi: 'चालू व पूरे जॉब', en: 'Active & Completed Jobs' },
+            { section: 'fuel', hi: 'डीज़ल व गड़बड़ी', en: 'Diesel & Anomalies' },
+        ],
+    },
+    {
+        href: '/billing',
+        hi: 'खाता व बिल',
+        en: 'Khata & Billing',
+        icon: BookOpenText,
+        roles: ['sarpanch', 'manager', 'owner'],
+    },
+    { href: '/baarish', hi: 'बारिश मोड', en: 'Baarish Mode', icon: CloudRain, roles: MANAGERS },
+];
+
+function allows(roles: UserRole[] | undefined, role: UserRole | undefined): boolean {
+    return !roles || (role !== undefined && roles.includes(role));
+}
+
+function pathMatches(path: string, item: NavItem): boolean {
+    return (item.matches ?? [item.href]).some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
 }
 
 export function AgriShell({
@@ -29,54 +159,56 @@ export function AgriShell({
     const { props, url } = usePage<SharedProps>();
     const user = props.auth.user;
     const toast = props.flash?.toast;
-    const [internalLang, setInternalLang] = useState<'hi' | 'en'>(user?.preferred_lang === 'en' ? 'en' : 'hi');
+    const [internalLang, setInternalLang] = useState<Lang>(user?.preferred_lang === 'en' ? 'en' : 'hi');
     const lang = controlledLang ?? internalLang;
+    const path = url.split('?')[0];
+    const activeSection = sectionFromUrl(url);
 
     const toggleLang = () => {
-        const next: 'hi' | 'en' = lang === 'hi' ? 'en' : 'hi';
+        const next: Lang = lang === 'hi' ? 'en' : 'hi';
         setInternalLang(next);
         onLangChange?.(next);
     };
-
-    const isSimpleMode = user?.role === 'farmer' || user?.role === 'operator';
-    const isStaff = user?.role === 'manager' || user?.role === 'owner' || user?.role === 'mechanic';
-
-    const simpleNav = [
-        { href: '/home', label: lang === 'hi' ? 'होम' : 'Home', icon: Home },
-        { href: '/bookings', label: lang === 'hi' ? 'इतिहास' : 'History', icon: History },
-        { href: '/farmers', label: lang === 'hi' ? 'मदद / खेत' : 'Help', icon: HelpCircle },
-    ];
-
-    const staffNav = [
-        { href: '/home', label: lang === 'hi' ? 'होम' : 'Home', icon: Home },
-        { href: '/bookings', label: lang === 'hi' ? 'नई बुकिंग' : 'Book Machine', icon: PlusCircle },
-        { href: '/farmers', label: lang === 'hi' ? 'किसान व खेत' : 'Farmers & Fields', icon: Users },
-        ...(isStaff
-            ? [{ href: '/schedule', label: lang === 'hi' ? 'लाइन व शेड्यूल' : 'Queue & Schedule', icon: CalendarClock }]
-            : []),
-    ];
 
     const handleLogout = () => {
         router.post('/logout');
     };
 
+    const brand = lang === 'hi' ? 'धरती कृषि किराया' : 'Dharti Agri Rentals';
+    const isSimpleMode = user?.role === 'farmer' || user?.role === 'operator';
+
+    const toastAlert = toast ? (
+        <Alert className="mb-6 border-0 bg-leaf px-4 py-3.5 text-base text-white">
+            <CheckCircle2 />
+            <AlertDescription className="text-base font-medium text-white">{toast}</AlertDescription>
+        </Alert>
+    ) : null;
+
     if (isSimpleMode) {
+        const simpleNav = [
+            { href: '/home', hi: 'होम', en: 'Home', icon: Home },
+            {
+                href: user?.role === 'operator' ? '/jobs' : '/bookings',
+                hi: 'इतिहास',
+                en: 'History',
+                icon: History,
+            },
+            { href: '/farmers', hi: 'मदद', en: 'Help', icon: HelpCircle },
+        ];
+
         return (
-            <div className="min-h-screen bg-[#FCF6DF] text-[#16393F] flex flex-col">
+            <div className="flex min-h-screen flex-col bg-background text-foreground">
                 <Head title={`${title} — Dharti Agri Rentals`} />
 
-                {/* Deep teal top bar */}
-                <header className="sticky top-0 z-30 bg-[#16393F] text-[#FCF6DF] border-b border-[#2B5C63]">
-                    <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3.5">
-                        <Link href="/home" className="flex items-center gap-3">
-                            <Tractor className="size-6 text-[#D9AE35]" />
+                <header className="sticky top-0 z-30 bg-sidebar text-sidebar-foreground">
+                    <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
+                        <Link href="/home" className="flex min-h-12 items-center gap-3">
+                            <Tractor className="size-6 text-mustard" />
                             <div className="leading-tight">
-                                <div className="text-base font-semibold tracking-tight">
-                                    {lang === 'hi' ? 'धरती कृषि किराया' : 'Dharti Agri Rentals'}
-                                </div>
+                                <div className="text-base font-semibold">{brand}</div>
                                 {user && (
-                                    <div className="text-xs text-[#FCF6DF]/80">
-                                        {user.name} · {roleLabel(user.role, lang)}
+                                    <div className="text-sm text-sidebar-foreground/80">
+                                        {user.name}, {roleLabel(user.role, lang)}
                                     </div>
                                 )}
                             </div>
@@ -85,21 +217,21 @@ export function AgriShell({
                         <div className="flex items-center gap-2">
                             <Button
                                 type="button"
-                                variant="outline"
+                                variant="ghost"
                                 onClick={toggleLang}
-                                className="min-h-11 border-[#95B08C]/60 bg-transparent text-[#FCF6DF] hover:bg-[#224E55] hover:text-[#FCF6DF]"
+                                className="min-h-12 px-3 text-base text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
                             >
-                                <Languages className="size-4" />
-                                <span>{lang === 'hi' ? 'EN' : 'हिंदी'}</span>
+                                <Languages data-icon="inline-start" />
+                                {lang === 'hi' ? 'English' : 'हिंदी'}
                             </Button>
                             <Button
                                 type="button"
                                 variant="ghost"
                                 onClick={handleLogout}
-                                title="Logout"
-                                className="min-h-11 min-w-11 text-[#FCF6DF] hover:bg-[#224E55] hover:text-[#FCF6DF]"
+                                aria-label={lang === 'hi' ? 'लॉग आउट' : 'Log out'}
+                                className="min-h-12 min-w-12 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
                             >
-                                <LogOut className="size-5" />
+                                <LogOut />
                             </Button>
                         </div>
                     </div>
@@ -108,16 +240,12 @@ export function AgriShell({
                 {banner}
 
                 <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6 pb-28">
-                    {toast && (
-                        <div className="mb-6 rounded-lg bg-[#2F6B54] px-4 py-3.5 text-base font-medium text-white">
-                            {toast}
-                        </div>
-                    )}
+                    {toastAlert}
 
                     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-                        <div>
-                            <h1 className="text-2xl font-bold tracking-tight text-[#16393F]">{title}</h1>
-                            {subtitle && <p className="mt-1 text-base text-[#3D5F63]">{subtitle}</p>}
+                        <div className="flex flex-col gap-1">
+                            <h1 className="text-2xl font-bold tracking-tight text-balance">{title}</h1>
+                            {subtitle && <p className="text-base text-muted-foreground">{subtitle}</p>}
                         </div>
                         {actions}
                     </div>
@@ -125,26 +253,23 @@ export function AgriShell({
                     {children}
                 </main>
 
-                {/* Max 3 tabs for Farmer / Operator — >= 48px tap height */}
-                <nav
-                    aria-label="Primary"
-                    className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-[#95B08C] bg-[#FFFDF4]"
-                >
+                <nav aria-label="Primary" className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-sage bg-card">
                     <div className="mx-auto grid max-w-3xl grid-cols-3">
                         {simpleNav.map((item) => {
                             const Icon = item.icon;
-                            const active = url.startsWith(item.href);
+                            const active = path === item.href || path.startsWith(`${item.href}/`);
                             return (
                                 <Link
                                     key={item.href}
                                     href={item.href}
+                                    aria-current={active ? 'page' : undefined}
                                     className={cn(
-                                        'flex min-h-16 flex-col items-center justify-center gap-1 text-sm font-semibold transition-colors',
-                                        active ? 'bg-[#2F6B54] text-white' : 'text-[#16393F] hover:bg-[#FCF6DF]',
+                                        'flex min-h-16 flex-col items-center justify-center gap-1 text-base font-semibold transition-colors',
+                                        active ? 'bg-leaf text-white' : 'text-foreground hover:bg-background',
                                     )}
                                 >
-                                    <Icon className="size-5" />
-                                    <span>{item.label}</span>
+                                    <Icon className="size-6" />
+                                    <span>{lang === 'hi' ? item.hi : item.en}</span>
                                 </Link>
                             );
                         })}
@@ -154,125 +279,177 @@ export function AgriShell({
         );
     }
 
+    const navItems = STAFF_NAV.filter((item) => allows(item.roles, user?.role)).map((item) => ({
+        ...item,
+        sections: item.sections?.filter((section) => allows(section.roles, user?.role)),
+    }));
+    const activeItem = navItems.find((item) => pathMatches(path, item));
+    const activeSectionLabel =
+        activeItem?.sections && activeItem.sections.length > 1
+            ? (activeItem.sections.find((section) => section.section === activeSection) ?? activeItem.sections[0])
+            : undefined;
+
     return (
-        <div className="min-h-screen bg-[#FCF6DF] text-[#16393F] flex">
+        <SidebarProvider style={{ '--sidebar-width': '17.5rem' } as CSSProperties}>
             <Head title={`${title} — Dharti Agri Rentals`} />
 
-            {/* Deep teal sidebar */}
-            <aside className="hidden md:flex md:w-64 md:flex-col bg-[#16393F] text-[#FCF6DF] border-r border-[#2B5C63]">
-                <div className="flex items-center gap-3 px-5 py-5">
-                    <Tractor className="size-6 text-[#D9AE35]" />
-                    <div className="leading-tight">
-                        <div className="text-base font-semibold tracking-tight">Dharti Agri Rentals</div>
-                        <div className="text-xs text-[#FCF6DF]/75">Indore Hub · Harvest Print</div>
-                    </div>
-                </div>
+            <Sidebar>
+                <SidebarHeader className="px-4 py-5">
+                    <Link href="/home" className="flex items-center gap-3">
+                        <Tractor className="size-7 shrink-0 text-mustard" />
+                        <div className="leading-tight">
+                            <div className="text-base font-semibold">{brand}</div>
+                            <div className="text-sm text-sidebar-foreground/75">
+                                {lang === 'hi' ? 'इंदौर केंद्र' : 'Indore hub'}
+                            </div>
+                        </div>
+                    </Link>
+                </SidebarHeader>
 
-                <Separator className="bg-[#2B5C63]" />
+                <SidebarSeparator />
 
-                <nav className="flex-1 space-y-1.5 p-3">
-                    {staffNav.map((item) => {
-                        const Icon = item.icon;
-                        const active = url.startsWith(item.href);
-                        return (
-                            <Link
-                                key={item.href}
-                                href={item.href}
-                                className={cn(
-                                    'flex min-h-12 items-center gap-3 rounded-md px-3.5 text-base font-medium transition-colors',
-                                    active
-                                        ? 'bg-[#D9AE35] text-[#16393F] font-semibold'
-                                        : 'text-[#FCF6DF]/90 hover:bg-[#224E55]',
-                                )}
-                            >
-                                <Icon className="size-5" />
-                                <span>{item.label}</span>
-                            </Link>
-                        );
-                    })}
-                </nav>
+                <SidebarContent>
+                    <SidebarGroup>
+                        <SidebarGroupLabel className="text-sm text-sidebar-foreground/70">
+                            {lang === 'hi' ? 'कामकाज' : 'Workspace'}
+                        </SidebarGroupLabel>
+                        <SidebarGroupContent>
+                            <SidebarMenu className="gap-1">
+                                {navItems.map((item) => {
+                                    const Icon = item.icon;
+                                    const isActive = item === activeItem;
+                                    const label = lang === 'hi' ? item.hi : item.en;
 
-                <Separator className="bg-[#2B5C63]" />
+                                    if (!item.sections || item.sections.length < 2) {
+                                        return (
+                                            <SidebarMenuItem key={item.href}>
+                                                <SidebarMenuButton
+                                                    isActive={isActive}
+                                                    className="h-11 text-base data-active:bg-sidebar-primary data-active:font-semibold data-active:text-sidebar-primary-foreground"
+                                                    render={<Link href={item.href} />}
+                                                >
+                                                    <Icon />
+                                                    <span>{label}</span>
+                                                </SidebarMenuButton>
+                                            </SidebarMenuItem>
+                                        );
+                                    }
 
-                <div className="p-4 space-y-3">
+                                    return (
+                                        <Collapsible
+                                            key={item.href}
+                                            defaultOpen={isActive}
+                                            render={<SidebarMenuItem />}
+                                        >
+                                            <CollapsibleTrigger
+                                                render={
+                                                    <SidebarMenuButton
+                                                        isActive={isActive}
+                                                        className="h-11 text-base data-active:font-semibold"
+                                                    />
+                                                }
+                                            >
+                                                <Icon />
+                                                <span>{label}</span>
+                                                <ChevronRight className="ml-auto transition-transform duration-200 group-data-panel-open/menu-button:rotate-90" />
+                                            </CollapsibleTrigger>
+                                            <CollapsibleContent>
+                                                <SidebarMenuSub className="my-1 gap-1">
+                                                    {item.sections.map((section) => {
+                                                        const subActive = isActive && section === activeSectionLabel;
+                                                        return (
+                                                            <SidebarMenuSubItem key={section.section}>
+                                                                <SidebarMenuSubButton
+                                                                    isActive={subActive}
+                                                                    className="h-10 text-[0.9375rem] data-active:bg-sidebar-primary data-active:font-semibold data-active:text-sidebar-primary-foreground"
+                                                                    render={
+                                                                        <Link
+                                                                            href={`${item.href}?section=${section.section}`}
+                                                                        />
+                                                                    }
+                                                                >
+                                                                    <span>
+                                                                        {lang === 'hi' ? section.hi : section.en}
+                                                                    </span>
+                                                                </SidebarMenuSubButton>
+                                                            </SidebarMenuSubItem>
+                                                        );
+                                                    })}
+                                                </SidebarMenuSub>
+                                            </CollapsibleContent>
+                                        </Collapsible>
+                                    );
+                                })}
+                            </SidebarMenu>
+                        </SidebarGroupContent>
+                    </SidebarGroup>
+                </SidebarContent>
+
+                <SidebarSeparator />
+
+                <SidebarFooter className="gap-3 p-4">
                     {user && (
-                        <div className="text-sm leading-relaxed">
-                            <div className="font-semibold text-[#FCF6DF] truncate">{user.name}</div>
-                            <div className="text-xs text-[#FCF6DF]/75">{roleLabel(user.role, lang)}</div>
+                        <div className="flex flex-col leading-snug">
+                            <span className="truncate text-base font-semibold">{user.name}</span>
+                            <span className="text-sm text-sidebar-foreground/75">{roleLabel(user.role, lang)}</span>
                         </div>
                     )}
                     <div className="flex items-center gap-2">
                         <Button
                             type="button"
-                            variant="outline"
+                            variant="ghost"
                             onClick={toggleLang}
-                            className="min-h-11 flex-1 border-[#95B08C]/50 bg-transparent text-[#FCF6DF] hover:bg-[#224E55] hover:text-[#FCF6DF]"
+                            className="h-11 flex-1 border border-sidebar-border text-base text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
                         >
-                            <Languages className="size-4" />
-                            <span>{lang === 'hi' ? 'English' : 'हिंदी'}</span>
+                            <Languages data-icon="inline-start" />
+                            {lang === 'hi' ? 'English' : 'हिंदी'}
                         </Button>
                         <Button
                             type="button"
                             variant="ghost"
                             onClick={handleLogout}
-                            title="Logout"
-                            className="min-h-11 min-w-11 text-[#FCF6DF] hover:bg-[#224E55] hover:text-[#FCF6DF]"
+                            aria-label={lang === 'hi' ? 'लॉग आउट' : 'Log out'}
+                            className="size-11 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
                         >
-                            <LogOut className="size-4" />
+                            <LogOut />
                         </Button>
                     </div>
-                </div>
-            </aside>
+                </SidebarFooter>
+            </Sidebar>
 
-            <div className="flex-1 flex flex-col min-w-0">
-                <header className="flex md:hidden items-center justify-between bg-[#16393F] text-[#FCF6DF] px-4 py-3">
-                    <Link href="/home" className="flex items-center gap-2 text-base font-semibold">
-                        <Tractor className="size-5 text-[#D9AE35]" />
-                        <span>Dharti Agri Rentals</span>
-                    </Link>
-                    <div className="flex items-center gap-2">
-                        <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={toggleLang}
-                            className="border-[#95B08C]/50 bg-transparent text-[#FCF6DF]"
-                        >
-                            {lang === 'hi' ? 'EN' : 'हिंदी'}
-                        </Button>
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-sm"
-                            onClick={handleLogout}
-                            className="text-[#FCF6DF]"
-                        >
-                            <LogOut className="size-4" />
-                        </Button>
-                    </div>
+            <SidebarInset className="min-w-0">
+                <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-sage bg-card px-4 md:px-6">
+                    <SidebarTrigger className="size-10" />
+                    <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-base">
+                        <span className="truncate font-semibold">
+                            {activeItem ? (lang === 'hi' ? activeItem.hi : activeItem.en) : brand}
+                        </span>
+                        {activeSectionLabel && (
+                            <>
+                                <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                                <span className="truncate text-muted-foreground">
+                                    {lang === 'hi' ? activeSectionLabel.hi : activeSectionLabel.en}
+                                </span>
+                            </>
+                        )}
+                    </nav>
                 </header>
 
-                {/* Halftone page header band (never full screen — cards/tables below stay solid off-white) */}
-                <div className="halftone border-b border-[#95B08C] px-6 py-6 md:px-10">
+                <div className="halftone border-b border-sage px-6 py-7 md:px-10">
                     <div className="flex flex-wrap items-end justify-between gap-4">
-                        <div>
-                            <h1 className="text-2xl font-bold tracking-tight text-[#16393F]">{title}</h1>
-                            {subtitle && <p className="mt-1 text-base text-[#3D5F63]">{subtitle}</p>}
+                        <div className="flex max-w-3xl flex-col gap-1">
+                            <h1 className="text-2xl font-bold tracking-tight text-balance">{title}</h1>
+                            {subtitle && <p className="text-base text-muted-foreground">{subtitle}</p>}
                         </div>
                         {actions}
                     </div>
                 </div>
 
-                <main className="w-full flex-1 px-6 py-8 md:px-10">
-                    {toast && (
-                        <div className="mb-6 rounded-lg bg-[#2F6B54] px-4 py-3.5 text-base font-medium text-white">
-                            {toast}
-                        </div>
-                    )}
-
+                <div className="w-full flex-1 px-6 py-8 md:px-10">
+                    {toastAlert}
                     {children}
-                </main>
-            </div>
-        </div>
+                </div>
+            </SidebarInset>
+        </SidebarProvider>
     );
 }

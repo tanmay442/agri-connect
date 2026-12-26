@@ -177,6 +177,134 @@ export interface AuditLog {
     created_at: string;
 }
 
+export interface JumpRequest {
+    id: number;
+    ulid: string;
+    booking_id: number;
+    requested_by_user_id: number;
+    requested_score: number;
+    reason: string;
+    status: string;
+    decision_note: string | null;
+    created_at: string;
+    booking?: Booking | null;
+}
+
+export interface FuelLog {
+    id: number;
+    ulid: string;
+    machine_id: number;
+    field_job_id: number | null;
+    litres: number;
+    cost_paise: number;
+    hour_meter: number | null;
+    anomaly_flagged: boolean;
+    anomaly_reason: string | null;
+    created_at: string;
+    machine?: Machine | null;
+}
+
+export interface FieldJob {
+    id: number;
+    ulid: string;
+    assignment_id: number;
+    booking_id: number;
+    machine_id: number;
+    operator_id: number | null;
+    status: string;
+    start_hour_meter: number | null;
+    end_hour_meter: number | null;
+    start_photo_url: string | null;
+    end_photo_url: string | null;
+    estimated_acres: number | null;
+    confirmed_acres: number | null;
+    farmer_confirmed_area: boolean;
+    operator_confirmed_area: boolean;
+    waiting_minutes: number;
+    waiting_reason: string | null;
+    operator_notes: string | null;
+    started_at: string | null;
+    completed_at: string | null;
+    assignment?: Assignment | null;
+    booking?: Booking | null;
+    machine?: Machine | null;
+    operator?: Operator | null;
+    fuel_logs?: FuelLog[];
+}
+
+export interface BillAdjustment {
+    id: number;
+    bill_id: number;
+    delta_paise: number;
+    reason: string;
+    created_at: string;
+}
+
+export interface KhataPayment {
+    id: number;
+    bill_id: number;
+    amount_paise: number;
+    method: string;
+    reference: string | null;
+    paid_at: string;
+}
+
+export interface Bill {
+    id: number;
+    ulid: string;
+    bill_number: string;
+    booking_id: number;
+    field_job_id: number | null;
+    farmer_id: number;
+    billed_quantity: number;
+    billing_unit: string;
+    rate_paise: number;
+    subtotal_paise: number;
+    gst_paise: number;
+    adjustments_paise: number;
+    total_paise: number;
+    paid_paise: number;
+    status: string;
+    payment_mode: string;
+    promised_pay_date: string | null;
+    upi_uri: string | null;
+    sent_at: string | null;
+    created_at: string;
+    farmer?: Farmer | null;
+    booking?: Booking | null;
+    adjustments?: BillAdjustment[];
+    payments?: KhataPayment[];
+}
+
+export interface BaarishPlan {
+    id: number;
+    ulid: string;
+    trigger_type: string;
+    trigger_note: string | null;
+    rain_mm: number | null;
+    shift_hours: number;
+    affected_assignments_json: Array<{
+        assignment_id: number;
+        booking_id: number;
+        booking_code: string;
+        farmer_name: string;
+        machine_code: string;
+        old_starts_at: string;
+        new_starts_at: string;
+        new_ends_at: string;
+    }>;
+    ai_explanation_hi: string | null;
+    ai_explanation_en: string | null;
+    farmer_notices_json: Array<{
+        farmer_name: string;
+        phone: string;
+        message_hi: string;
+    }>;
+    status: string;
+    created_at: string;
+    approved_at: string | null;
+}
+
 export interface SharedProps {
     name: string;
     status: string | null;
@@ -208,6 +336,8 @@ export function areaToSqM(value: number, unit: string, bighaSqFt = DEFAULT_BIGHA
             return value * SQ_M_PER_ACRE;
         case 'hectare':
             return value * 10_000;
+        case 'sq_m':
+            return value;
         case 'sq_km':
             return value * 1_000_000;
         default:

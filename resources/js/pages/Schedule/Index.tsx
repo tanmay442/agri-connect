@@ -1,17 +1,21 @@
 import { router, usePage } from '@inertiajs/react';
-import { AlertTriangle, CalendarClock, CheckCircle2, ShieldAlert, Wrench } from 'lucide-react';
+import { AlertTriangle, ArrowUpCircle, CalendarClock, CheckCircle2, ShieldAlert, Wrench, XCircle } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 import { DateTimePicker } from '@/components/DatePicker';
+import { EmptyState } from '@/components/EmptyState';
+import { StatusMark, statusTone } from '@/components/StatusMark';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Textarea } from '@/components/ui/textarea';
+import { useSection } from '@/hooks/use-section';
 import { AgriShell } from '@/layouts/AgriShell';
 import {
     formatInr,
@@ -19,6 +23,7 @@ import {
     unitLabel,
     type Assignment,
     type AuditLog,
+    type JumpRequest,
     type Machine,
     type Operator,
     type RentalService,
@@ -33,7 +38,39 @@ interface Props {
     operators: Operator[];
     services: RentalService[];
     audit_logs: AuditLog[];
+    jump_requests: JumpRequest[];
 }
+
+const SECTIONS = ['queue', 'assignments', 'jumps', 'rates', 'audit'] as const;
+type Section = (typeof SECTIONS)[number];
+
+const SECTION_COPY: Record<Section, { hi: [string, string]; en: [string, string] }> = {
+    queue: {
+        hi: ['निष्पक्ष कतार', 'अंकों के आधार पर क्रम, और मशीन व ऑपरेटर का पक्का स्लॉट'],
+        en: ['Fair queue', 'Waiting bookings ranked by score, with overlap-blocked machine and operator slots'],
+    },
+    assignments: {
+        hi: ['तय स्लॉट', 'हर मशीन और ऑपरेटर का बंद किया गया समय'],
+        en: ['Scheduled slots', 'Every locked machine and operator window'],
+    },
+    jumps: {
+        hi: ['प्राथमिकता अनुरोध', 'प्रबंधक अनुरोध भेजते हैं, मालिक मंज़ूरी देते हैं'],
+        en: ['Jump requests', 'Managers ask for a priority jump; only the Owner approves or rejects'],
+    },
+    rates: {
+        hi: ['सेवा दरें', 'मालिक कारण लिखकर दर बदल सकते हैं'],
+        en: ['Service rates', 'Owner-editable prices, each change logged with a reason'],
+    },
+    audit: {
+        hi: ['ऑडिट लॉग', 'हर बदलाव: किसने, कब और क्यों'],
+        en: ['Audit log', 'Every override, displacement, rate and village change: who, when and why'],
+    },
+};
+
+const SCORE_FORMULA =
+    '+1/day waiting (max 10) · +8 window <=2d (+5 if 3-5d) · +4 after 100mm rain · +6 manager-confirmed crop at risk · +3 per push-back';
+
+const STAY_ON_SECTION = { preserveUrl: true, preserveScroll: true } as const;
 
 function defaultStart(): string {
     const d = new Date();
@@ -51,10 +88,25 @@ function defaultEnd(): string {
     return `${yyyy}-${mm}-${dd}T11:00`;
 }
 
-export default function ScheduleIndex({ queue, assignments, machines, operators, services, audit_logs }: Props) {
+function jumpStatusLabel(status: string, lang: 'hi' | 'en'): string {
+    if (status === 'approved') return lang === 'hi' ? 'मंज़ूर' : 'Approved';
+    if (status === 'rejected') return lang === 'hi' ? 'अस्वीकार' : 'Rejected';
+    return lang === 'hi' ? 'मालिक के निर्णय का इंतज़ार' : 'Awaiting owner';
+}
+
+export default function ScheduleIndex({
+    queue,
+    assignments,
+    machines,
+    operators,
+    services,
+    audit_logs,
+    jump_requests,
+}: Props) {
     const { props } = usePage<SharedProps>();
     const user = props.auth.user;
     const [lang, setLang] = useState<'hi' | 'en'>(user?.preferred_lang === 'en' ? 'en' : 'hi');
+    const section = useSection(SECTIONS, 'queue');
 
     const isOwner = user?.role === 'owner';
     const canSchedule = user?.role === 'manager' || user?.role === 'owner';
@@ -82,6 +134,18 @@ export default function ScheduleIndex({ queue, assignments, machines, operators,
     const [manualScore, setManualScore] = useState('');
     const [confirmRisk, setConfirmRisk] = useState(false);
     const [scoreReason, setScoreReason] = useState('');
+
+    // Manager jump request + Owner decision state
+    const [jumpBookingId, setJumpBookingId] = useState<string>(queue[0]?.booking.id ? String(queue[0].booking.id) : '');
+    const [jumpScore, setJumpScore] = useState<string>(
+        queue[0] ? String(Math.min(100, queue[0].breakdown.effective_score + 10)) : '',
+    );
+    const [jumpReason, setJumpReason] = useState('');
+    const [jumpSubmitting, setJumpSubmitting] = useState(false);
+    const [decisionNotes, setDecisionNotes] = useState<Record<number, string>>({});
+    const [decidingId, setDecidingId] = useState<number | null>(null);
+
+    const jumpRow = queue.find(({ booking }) => String(booking.id) === jumpBookingId) ?? null;
 
     const handleAssign = async (e: FormEvent) => {
         e.preventDefault();
@@ -134,6 +198,7 @@ export default function ScheduleIndex({ queue, assignments, machines, operators,
                 reason: scoreReason,
             },
             {
+                ...STAY_ON_SECTION,
                 onSuccess: () => {
                     setOverrideBookingId(null);
                     setScoreReason('');
@@ -154,6 +219,7 @@ export default function ScheduleIndex({ queue, assignments, machines, operators,
                 reason: rateReason,
             },
             {
+                ...STAY_ON_SECTION,
                 onSuccess: () => {
                     setEditingRateId(null);
                     setRateReason('');
@@ -162,57 +228,84 @@ export default function ScheduleIndex({ queue, assignments, machines, operators,
         );
     };
 
-    return (
-        <AgriShell
-            title={lang === 'hi' ? 'निष्पक्ष कतार व शेड्यूल' : 'Fair Queue & Overlap-Blocking Scheduler'}
-            subtitle={
-                lang === 'hi'
-                    ? 'अंक आधार पर क्रमबद्ध कतार, मशीन असाइनमेंट (दोहरी बुकिंग रोक) और मालिक ओवरराइड'
-                    : 'Scored priority queue, atomic machine/operator slot locking, and logged owner overrides'
-            }
-            lang={lang}
-            onLangChange={setLang}
-        >
-            <Tabs defaultValue="queue" className="space-y-6">
-                <TabsList>
-                    <TabsTrigger value="queue">Fair Queue ({queue.length})</TabsTrigger>
-                    <TabsTrigger value="assignments">Scheduled Slots ({assignments.length})</TabsTrigger>
-                    <TabsTrigger value="rates">Service Rates</TabsTrigger>
-                    <TabsTrigger value="audit">Audit Log ({audit_logs.length})</TabsTrigger>
-                </TabsList>
+    const handleJumpBookingChange = (value: string | null) => {
+        if (!value) return;
+        setJumpBookingId(value);
+        const row = queue.find(({ booking }) => String(booking.id) === value);
+        if (row) setJumpScore(String(Math.min(100, row.breakdown.effective_score + 10)));
+    };
 
-                <TabsContent value="queue" className="space-y-6">
-                    {/* Atomic Assign Card */}
+    const handleRequestJump = (e: FormEvent) => {
+        e.preventDefault();
+        if (!jumpBookingId || !jumpReason.trim() || jumpScore === '') return;
+        setJumpSubmitting(true);
+        router.post(
+            '/schedule/jump-requests',
+            {
+                booking_id: Number(jumpBookingId),
+                requested_score: Number(jumpScore),
+                reason: jumpReason.trim(),
+            },
+            {
+                ...STAY_ON_SECTION,
+                onSuccess: () => setJumpReason(''),
+                onFinish: () => setJumpSubmitting(false),
+            },
+        );
+    };
+
+    const handleDecideJump = (id: number, decision: 'approved' | 'rejected') => {
+        setDecidingId(id);
+        router.post(
+            `/schedule/jump-requests/${id}/decide`,
+            {
+                decision,
+                decision_note: decisionNotes[id]?.trim() || null,
+            },
+            {
+                ...STAY_ON_SECTION,
+                onFinish: () => setDecidingId(null),
+            },
+        );
+    };
+
+    const [title, subtitle] = SECTION_COPY[section][lang];
+    const pendingJumps = jump_requests.filter((j) => j.status === 'pending').length;
+
+    return (
+        <AgriShell title={title} subtitle={subtitle} lang={lang} onLangChange={setLang}>
+            {section === 'queue' && (
+                <div className="flex flex-col gap-6">
                     {canSchedule && (
                         <Card>
                             <CardHeader>
-                                <CardTitle className="flex items-center gap-2 text-base">
-                                    <CalendarClock className="size-4 text-[#2F6B54]" />
-                                    <span>Assign Machine & Operator (Overlap-Blocked)</span>
+                                <CardTitle className="flex items-center gap-2 text-lg">
+                                    <CalendarClock className="size-5 text-leaf" />
+                                    <span>Assign machine & operator</span>
                                 </CardTitle>
-                                <CardDescription>
-                                    Locks the target machine row in PostgreSQL so two farmers can never be assigned the
-                                    same tractor at overlapping times.
+                                <CardDescription className="text-base">
+                                    Locks the machine row in PostgreSQL so two farmers can never get the same tractor at
+                                    overlapping times.
                                 </CardDescription>
                             </CardHeader>
                             <CardContent>
                                 {assignError && (
-                                    <Alert className="mb-4 border-0 bg-[#A8432F] text-white">
-                                        <AlertTriangle className="size-4" />
-                                        <AlertTitle>Assignment Blocked</AlertTitle>
-                                        <AlertDescription>{assignError}</AlertDescription>
+                                    <Alert className="mb-4 border-0 bg-cherry text-white">
+                                        <AlertTriangle />
+                                        <AlertTitle>Assignment blocked</AlertTitle>
+                                        <AlertDescription className="text-white">{assignError}</AlertDescription>
                                     </Alert>
                                 )}
                                 {assignSuccess && (
-                                    <Alert className="mb-4 border-0 bg-[#2F6B54] text-white">
-                                        <CheckCircle2 className="size-4" />
-                                        <AlertDescription>{assignSuccess}</AlertDescription>
+                                    <Alert className="mb-4 border-0 bg-leaf text-white">
+                                        <CheckCircle2 />
+                                        <AlertDescription className="text-white">{assignSuccess}</AlertDescription>
                                     </Alert>
                                 )}
 
-                                <form onSubmit={handleAssign} className="space-y-4">
+                                <form onSubmit={handleAssign} className="flex flex-col gap-5">
                                     <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                                        <div className="space-y-1.5">
+                                        <div className="flex flex-col gap-1.5">
                                             <Label>Booking</Label>
                                             <Select value={bookingId} onValueChange={(v) => v && setBookingId(v)}>
                                                 <SelectTrigger className="w-full">
@@ -229,7 +322,7 @@ export default function ScheduleIndex({ queue, assignments, machines, operators,
                                             </Select>
                                         </div>
 
-                                        <div className="space-y-1.5">
+                                        <div className="flex flex-col gap-1.5">
                                             <Label>Machine</Label>
                                             <Select value={machineId} onValueChange={(v) => v && setMachineId(v)}>
                                                 <SelectTrigger className="w-full">
@@ -245,7 +338,7 @@ export default function ScheduleIndex({ queue, assignments, machines, operators,
                                             </Select>
                                         </div>
 
-                                        <div className="space-y-1.5">
+                                        <div className="flex flex-col gap-1.5">
                                             <Label>Operator</Label>
                                             <Select value={operatorId} onValueChange={(v) => v && setOperatorId(v)}>
                                                 <SelectTrigger className="w-full">
@@ -266,16 +359,16 @@ export default function ScheduleIndex({ queue, assignments, machines, operators,
                                     </div>
 
                                     <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                                        <div className="space-y-1.5">
-                                            <Label>Starts At</Label>
+                                        <div className="flex flex-col gap-1.5">
+                                            <Label>Starts at</Label>
                                             <DateTimePicker value={startsAt} onChange={setStartsAt} />
                                         </div>
-                                        <div className="space-y-1.5">
-                                            <Label>Ends At</Label>
+                                        <div className="flex flex-col gap-1.5">
+                                            <Label>Ends at</Label>
                                             <DateTimePicker value={endsAt} onChange={setEndsAt} />
                                         </div>
-                                        <div className="space-y-1.5">
-                                            <Label htmlFor="travel-min">Travel Buffer (min)</Label>
+                                        <div className="flex flex-col gap-1.5">
+                                            <Label htmlFor="travel-min">Travel buffer (min)</Label>
                                             <Input
                                                 id="travel-min"
                                                 type="number"
@@ -288,21 +381,21 @@ export default function ScheduleIndex({ queue, assignments, machines, operators,
                                     </div>
 
                                     {isOwner && (
-                                        <div className="rounded-lg border-2 border-[#A8432F] bg-[#FCF6DF] p-4 space-y-3">
-                                            <label className="flex items-center gap-3 text-sm cursor-pointer">
+                                        <div className="flex flex-col gap-3 rounded-lg border-2 border-cherry bg-background p-4">
+                                            <label className="flex cursor-pointer items-center gap-3 text-base">
                                                 <Checkbox
                                                     checked={ownerOverride}
                                                     onCheckedChange={(v) => setOwnerOverride(Boolean(v))}
                                                 />
-                                                <span className="flex items-center gap-1.5 font-semibold text-[#A8432F]">
+                                                <span className="flex items-center gap-1.5 font-semibold text-cherry">
                                                     <ShieldAlert className="size-4" />
-                                                    Owner Manual Override (displaces conflicting booking & awards +3
-                                                    priority points)
+                                                    Owner manual override (displaces the conflicting booking and awards
+                                                    it +3 priority points)
                                                 </span>
                                             </label>
                                             {ownerOverride && (
                                                 <Input
-                                                    placeholder="Mandatory reason for audit log (e.g. Ripe crop emergency verified by owner)"
+                                                    placeholder="Reason for the audit log (e.g. ripe crop emergency verified by owner)"
                                                     value={overrideReason}
                                                     onChange={(e) => setOverrideReason(e.target.value)}
                                                     required
@@ -311,97 +404,103 @@ export default function ScheduleIndex({ queue, assignments, machines, operators,
                                         </div>
                                     )}
 
-                                    <Button
-                                        type="submit"
-                                        disabled={busy || !bookingId || !machineId}
-                                        className="min-h-12 bg-[#D9AE35] px-6 text-base font-bold text-[#16393F] hover:bg-[#c99e28]"
-                                    >
-                                        {busy ? 'Assigning...' : 'Assign & Lock Slot'}
-                                    </Button>
+                                    <div>
+                                        <Button
+                                            type="submit"
+                                            disabled={busy || !bookingId || !machineId}
+                                            className="min-h-12 px-6 text-base font-bold"
+                                        >
+                                            {busy ? 'Assigning…' : 'Assign & lock slot'}
+                                        </Button>
+                                    </div>
                                 </form>
                             </CardContent>
                         </Card>
                     )}
 
-                    {/* Fair Scored Queue Table */}
                     <Card>
                         <CardHeader>
-                            <CardTitle className="text-base">Scored Waiting Queue</CardTitle>
-                            <CardDescription>
-                                Points: +2/wait day (max 10) · +4 window ≤2d (+2 if ≤5d) · +4 after rain · +6
-                                manager-confirmed crop at risk · +3 per push-back.
-                            </CardDescription>
+                            <CardTitle className="text-lg">Scored waiting queue ({queue.length})</CardTitle>
+                            <CardDescription className="text-base">{SCORE_FORMULA}</CardDescription>
                         </CardHeader>
                         <CardContent className="p-0">
-                            <Table className="w-full table-fixed">
+                            <Table className="w-full table-fixed text-base">
                                 <TableHeader>
                                     <TableRow>
-                                        <TableHead className="w-[14%] pl-6">Code / Date</TableHead>
-                                        <TableHead className="w-[22%]">Farmer & Field</TableHead>
-                                        <TableHead className="w-[18%]">Service</TableHead>
-                                        <TableHead className="w-[26%]">Score Breakdown</TableHead>
-                                        <TableHead className="w-[20%] pr-6">Override</TableHead>
+                                        <TableHead className="w-[14%] py-3 pl-6">Code / date</TableHead>
+                                        <TableHead className="w-[22%] py-3">Farmer & field</TableHead>
+                                        <TableHead className="w-[18%] py-3">Service</TableHead>
+                                        <TableHead className="w-[26%] py-3">Score breakdown</TableHead>
+                                        <TableHead className="w-[20%] py-3 pr-6">Adjust</TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
                                     {queue.length === 0 ? (
                                         <TableRow>
-                                            <TableCell
-                                                colSpan={5}
-                                                className="py-10 text-center text-sm text-muted-foreground"
-                                            >
-                                                All bookings have been scheduled.
+                                            <TableCell colSpan={5} className="p-0 first:pl-0 last:pr-0">
+                                                <EmptyState
+                                                    title="Queue is clear"
+                                                    description="Every waiting booking has a slot."
+                                                />
                                             </TableCell>
                                         </TableRow>
                                     ) : (
                                         queue.map(({ booking, breakdown }) => (
                                             <TableRow key={booking.id}>
-                                                <TableCell className="pl-6 align-top">
-                                                    <div className="font-mono text-xs font-medium">
+                                                <TableCell className="py-4 pl-6 align-top whitespace-normal">
+                                                    <div className="font-mono text-sm font-medium">
                                                         {booking.booking_code}
                                                     </div>
-                                                    <div className="text-xs text-muted-foreground">
+                                                    <div className="text-sm text-muted-foreground">
                                                         {booking.preferred_date}
                                                     </div>
                                                 </TableCell>
-                                                <TableCell className="align-top">
-                                                    <div className="font-medium text-sm">
+                                                <TableCell className="py-4 align-top whitespace-normal">
+                                                    <div className="font-medium">
                                                         {booking.farmer?.name ?? 'Farmer'}
                                                     </div>
-                                                    <div className="text-xs text-muted-foreground">
-                                                        {booking.field?.name ?? 'No field'} · {booking.crop ?? '—'}
+                                                    <div className="text-sm text-muted-foreground">
+                                                        {booking.field?.name ?? 'No field'}, {booking.crop ?? '—'}
                                                     </div>
                                                 </TableCell>
-                                                <TableCell className="align-top text-sm">
+                                                <TableCell className="py-4 align-top whitespace-normal">
                                                     <div>{booking.service?.name_en ?? 'Service'}</div>
-                                                    <div className="text-xs text-muted-foreground tabular-nums">
+                                                    <div className="text-sm text-muted-foreground tabular-nums">
                                                         {formatInr(booking.quoted_rate_paise)}
                                                     </div>
                                                 </TableCell>
-                                                <TableCell className="align-top">
-                                                    <div className="text-base font-semibold tabular-nums text-[#2F6B54]">
+                                                <TableCell className="py-4 align-top whitespace-normal">
+                                                    <div className="text-lg font-semibold tabular-nums text-leaf">
                                                         {breakdown.effective_score} pts
                                                     </div>
-                                                    <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-                                                        Wait +{breakdown.wait_points} · Window +
-                                                        {breakdown.window_points} · Rain +{breakdown.rain_points} · Risk
-                                                        +{breakdown.crop_risk_points} · Push +
+                                                    <div className="mt-0.5 text-sm text-muted-foreground tabular-nums">
+                                                        Wait +{breakdown.wait_points}, window +{breakdown.window_points}
+                                                        , rain +{breakdown.rain_points}, risk +
+                                                        {breakdown.crop_risk_points}, push +
                                                         {breakdown.pushed_back_points}
                                                     </div>
+                                                    {breakdown.manual_override != null && (
+                                                        <StatusMark
+                                                            tone="pending"
+                                                            icon={ShieldAlert}
+                                                            className="mt-1 text-sm"
+                                                        >
+                                                            Owner override
+                                                        </StatusMark>
+                                                    )}
                                                 </TableCell>
-                                                <TableCell className="pr-6 align-top">
+                                                <TableCell className="py-4 pr-6 align-top whitespace-normal">
                                                     {overrideBookingId === booking.id ? (
-                                                        <div className="space-y-2">
+                                                        <div className="flex flex-col gap-2">
                                                             {isOwner && (
                                                                 <Input
                                                                     type="number"
                                                                     placeholder="Manual score"
                                                                     value={manualScore}
                                                                     onChange={(e) => setManualScore(e.target.value)}
-                                                                    className="h-8"
                                                                 />
                                                             )}
-                                                            <label className="flex items-center gap-2 text-xs">
+                                                            <label className="flex items-center gap-2 text-sm">
                                                                 <Checkbox
                                                                     checked={confirmRisk}
                                                                     onCheckedChange={(v) => setConfirmRisk(Boolean(v))}
@@ -412,12 +511,10 @@ export default function ScheduleIndex({ queue, assignments, machines, operators,
                                                                 placeholder="Reason (required)"
                                                                 value={scoreReason}
                                                                 onChange={(e) => setScoreReason(e.target.value)}
-                                                                className="h-8"
                                                             />
-                                                            <div className="flex gap-1.5">
+                                                            <div className="flex gap-2">
                                                                 <Button
                                                                     type="button"
-                                                                    size="sm"
                                                                     disabled={!scoreReason.trim()}
                                                                     onClick={() => handleOverrideScore(booking.id)}
                                                                 >
@@ -426,7 +523,6 @@ export default function ScheduleIndex({ queue, assignments, machines, operators,
                                                                 <Button
                                                                     type="button"
                                                                     variant="ghost"
-                                                                    size="sm"
                                                                     onClick={() => setOverrideBookingId(null)}
                                                                 >
                                                                     Cancel
@@ -437,7 +533,6 @@ export default function ScheduleIndex({ queue, assignments, machines, operators,
                                                         <Button
                                                             type="button"
                                                             variant="outline"
-                                                            size="sm"
                                                             onClick={() => {
                                                                 setOverrideBookingId(booking.id);
                                                                 setConfirmRisk(booking.crop_at_risk_confirmed);
@@ -448,7 +543,7 @@ export default function ScheduleIndex({ queue, assignments, machines, operators,
                                                                 );
                                                             }}
                                                         >
-                                                            Adjust / Verify
+                                                            Adjust / verify
                                                         </Button>
                                                     )}
                                                 </TableCell>
@@ -459,49 +554,286 @@ export default function ScheduleIndex({ queue, assignments, machines, operators,
                             </Table>
                         </CardContent>
                     </Card>
-                </TabsContent>
+                </div>
+            )}
 
-                <TabsContent value="assignments">
+            {section === 'assignments' && (
+                <Card>
+                    <CardHeader>
+                        <CardTitle className="text-lg">
+                            Locked machine & operator slots ({assignments.length})
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent className="p-0">
+                        <Table className="w-full table-fixed text-base">
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead className="w-[22%] py-3 pl-6">Machine</TableHead>
+                                    <TableHead className="w-[20%] py-3">Operator</TableHead>
+                                    <TableHead className="w-[24%] py-3">Slot window</TableHead>
+                                    <TableHead className="w-[16%] py-3">Booking</TableHead>
+                                    <TableHead className="w-[18%] py-3 pr-6">Status</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {assignments.length === 0 ? (
+                                    <TableRow>
+                                        <TableCell colSpan={5} className="p-0 first:pl-0 last:pr-0">
+                                            <EmptyState
+                                                title="No slots yet"
+                                                description="Assign a booking from the fair queue to lock a machine."
+                                            />
+                                        </TableCell>
+                                    </TableRow>
+                                ) : (
+                                    assignments.map((a) => (
+                                        <TableRow key={a.id}>
+                                            <TableCell className="py-4 pl-6 font-medium whitespace-normal">
+                                                {a.machine?.code} — {a.machine?.name}
+                                            </TableCell>
+                                            <TableCell className="py-4 whitespace-normal">
+                                                {a.operator?.name ?? 'Self / unassigned'}
+                                            </TableCell>
+                                            <TableCell className="py-4 font-mono text-sm tabular-nums whitespace-normal">
+                                                {a.starts_at.slice(0, 16).replace('T', ' ')} to{' '}
+                                                {a.ends_at.slice(11, 16)}
+                                            </TableCell>
+                                            <TableCell className="py-4 font-mono text-sm">
+                                                {a.booking?.booking_code ?? `#${a.booking_id}`}
+                                            </TableCell>
+                                            <TableCell className="py-4 pr-6">
+                                                <StatusMark tone={statusTone(a.status)}>{a.status}</StatusMark>
+                                            </TableCell>
+                                        </TableRow>
+                                    ))
+                                )}
+                            </TableBody>
+                        </Table>
+                    </CardContent>
+                </Card>
+            )}
+
+            {section === 'jumps' && (
+                <div className="flex flex-col gap-6">
+                    {canSchedule && (
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="flex items-center gap-2 text-lg">
+                                    <ArrowUpCircle className="size-5 text-leaf" />
+                                    <span>{lang === 'hi' ? 'प्राथमिकता बढ़ाने का अनुरोध' : 'Request a priority jump'}</span>
+                                </CardTitle>
+                                <CardDescription className="text-base">
+                                    {lang === 'hi'
+                                        ? 'अनुरोध मालिक के पास जाता है। मंज़ूरी पर बुकिंग का अंक बदल जाता है और ऑडिट लॉग में दर्ज होता है।'
+                                        : 'The request goes to the Owner. If approved, the booking takes the requested score and the change is logged.'}
+                                </CardDescription>
+                            </CardHeader>
+                            <CardContent>
+                                {queue.length === 0 ? (
+                                    <p className="text-base text-muted-foreground">
+                                        {lang === 'hi'
+                                            ? 'कतार में कोई बुकिंग इंतज़ार नहीं कर रही।'
+                                            : 'No bookings are waiting in the queue.'}
+                                    </p>
+                                ) : (
+                                    <form onSubmit={handleRequestJump}>
+                                        <FieldGroup>
+                                            <div className="grid grid-cols-1 gap-4 md:grid-cols-[2fr_1fr]">
+                                                <Field>
+                                                    <FieldLabel>{lang === 'hi' ? 'बुकिंग' : 'Booking'}</FieldLabel>
+                                                    <Select
+                                                        value={jumpBookingId}
+                                                        onValueChange={handleJumpBookingChange}
+                                                    >
+                                                        <SelectTrigger className="w-full">
+                                                            <SelectValue placeholder="Choose waiting booking" />
+                                                        </SelectTrigger>
+                                                        <SelectContent>
+                                                            {queue.map(({ booking, breakdown }) => (
+                                                                <SelectItem key={booking.id} value={String(booking.id)}>
+                                                                    {booking.booking_code} — {booking.farmer?.name} (
+                                                                    {breakdown.effective_score} pts)
+                                                                </SelectItem>
+                                                            ))}
+                                                        </SelectContent>
+                                                    </Select>
+                                                    {jumpRow && (
+                                                        <FieldDescription>
+                                                            {lang === 'hi' ? 'अभी का अंक' : 'Current score'}:{' '}
+                                                            {jumpRow.breakdown.effective_score} pts
+                                                        </FieldDescription>
+                                                    )}
+                                                </Field>
+                                                <Field>
+                                                    <FieldLabel htmlFor="jump-score">
+                                                        {lang === 'hi' ? 'माँगा गया अंक' : 'Requested score'}
+                                                    </FieldLabel>
+                                                    <Input
+                                                        id="jump-score"
+                                                        type="number"
+                                                        min={0}
+                                                        max={100}
+                                                        value={jumpScore}
+                                                        onChange={(e) => setJumpScore(e.target.value)}
+                                                        required
+                                                    />
+                                                    <FieldDescription>0 – 100</FieldDescription>
+                                                </Field>
+                                            </div>
+                                            <Field>
+                                                <FieldLabel htmlFor="jump-reason">
+                                                    {lang === 'hi' ? 'कारण' : 'Reason'}
+                                                </FieldLabel>
+                                                <Textarea
+                                                    id="jump-reason"
+                                                    rows={3}
+                                                    maxLength={300}
+                                                    value={jumpReason}
+                                                    onChange={(e) => setJumpReason(e.target.value)}
+                                                    placeholder="e.g. Hail forecast tomorrow, soybean already lodged on the east plot"
+                                                    required
+                                                />
+                                                <FieldDescription>{jumpReason.length} / 300</FieldDescription>
+                                            </Field>
+                                            <div>
+                                                <Button
+                                                    type="submit"
+                                                    disabled={jumpSubmitting || !jumpBookingId || !jumpReason.trim()}
+                                                    className="min-h-12 px-6 text-base font-bold"
+                                                >
+                                                    <ArrowUpCircle data-icon="inline-start" />
+                                                    {jumpSubmitting
+                                                        ? lang === 'hi'
+                                                            ? 'भेजा जा रहा है…'
+                                                            : 'Sending…'
+                                                        : lang === 'hi'
+                                                          ? 'मालिक को अनुरोध भेजें'
+                                                          : 'Send to owner'}
+                                                </Button>
+                                            </div>
+                                        </FieldGroup>
+                                    </form>
+                                )}
+                            </CardContent>
+                        </Card>
+                    )}
+
                     <Card>
                         <CardHeader>
-                            <CardTitle className="text-base">Locked Machine & Operator Slots</CardTitle>
+                            <CardTitle className="text-lg">
+                                {lang === 'hi' ? 'अनुरोध' : 'Requests'} ({pendingJumps}{' '}
+                                {lang === 'hi' ? 'बाकी' : 'pending'})
+                            </CardTitle>
+                            <CardDescription className="text-base">
+                                {isOwner
+                                    ? lang === 'hi'
+                                        ? 'नोट लिखें (वैकल्पिक) और मंज़ूर या अस्वीकार करें।'
+                                        : 'Add an optional note, then approve or reject.'
+                                    : lang === 'hi'
+                                      ? 'केवल मालिक निर्णय ले सकते हैं।'
+                                      : 'Only the Owner can approve or reject.'}
+                            </CardDescription>
                         </CardHeader>
                         <CardContent className="p-0">
-                            <Table className="w-full table-fixed">
+                            <Table className="w-full table-fixed text-base">
                                 <TableHeader>
                                     <TableRow>
-                                        <TableHead className="w-[20%] pl-6">Machine</TableHead>
-                                        <TableHead className="w-[20%]">Operator</TableHead>
-                                        <TableHead className="w-[24%]">Slot Window</TableHead>
-                                        <TableHead className="w-[16%]">Booking</TableHead>
-                                        <TableHead className="w-[20%] pr-6">Status</TableHead>
+                                        <TableHead className="w-[16%] py-3 pl-6">Booking</TableHead>
+                                        <TableHead className="w-[14%] py-3">Score</TableHead>
+                                        <TableHead className="w-[28%] py-3">Reason</TableHead>
+                                        <TableHead className="w-[14%] py-3">Status</TableHead>
+                                        <TableHead className="w-[28%] py-3 pr-6">Decision</TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                    {assignments.length === 0 ? (
+                                    {jump_requests.length === 0 ? (
                                         <TableRow>
-                                            <TableCell
-                                                colSpan={5}
-                                                className="py-10 text-center text-sm text-muted-foreground"
-                                            >
-                                                No assignments scheduled yet.
+                                            <TableCell colSpan={5} className="p-0 first:pl-0 last:pr-0">
+                                                <EmptyState
+                                                    title={lang === 'hi' ? 'कोई अनुरोध नहीं' : 'No jump requests'}
+                                                    description={
+                                                        lang === 'hi'
+                                                            ? 'प्रबंधक के अनुरोध यहाँ दिखेंगे।'
+                                                            : 'Manager requests show up here for the Owner.'
+                                                    }
+                                                />
                                             </TableCell>
                                         </TableRow>
                                     ) : (
-                                        assignments.map((a) => (
-                                            <TableRow key={a.id}>
-                                                <TableCell className="pl-6 font-medium">
-                                                    {a.machine?.code} — {a.machine?.name}
+                                        jump_requests.map((jr) => (
+                                            <TableRow key={jr.id}>
+                                                <TableCell className="py-4 pl-6 align-top whitespace-normal">
+                                                    <div className="font-mono text-sm font-medium">
+                                                        {jr.booking?.booking_code ?? `#${jr.booking_id}`}
+                                                    </div>
+                                                    <div className="text-sm text-muted-foreground">
+                                                        {jr.created_at.slice(0, 10)}
+                                                    </div>
                                                 </TableCell>
-                                                <TableCell>{a.operator?.name ?? 'Self / Unassigned'}</TableCell>
-                                                <TableCell className="text-xs font-mono">
-                                                    {a.starts_at.slice(0, 16).replace('T', ' ')} →{' '}
-                                                    {a.ends_at.slice(11, 16)}
+                                                <TableCell className="py-4 align-top tabular-nums whitespace-normal">
+                                                    <div className="text-sm text-muted-foreground">
+                                                        {jr.booking?.priority_score ?? '—'} pts now
+                                                    </div>
+                                                    <div className="text-lg font-semibold text-leaf">
+                                                        {jr.requested_score} pts
+                                                    </div>
                                                 </TableCell>
-                                                <TableCell className="font-mono text-xs">
-                                                    {a.booking?.booking_code ?? `#${a.booking_id}`}
+                                                <TableCell className="py-4 align-top whitespace-normal">
+                                                    {jr.reason}
                                                 </TableCell>
-                                                <TableCell className="pr-6 text-xs">{a.status}</TableCell>
+                                                <TableCell className="py-4 align-top whitespace-normal">
+                                                    <StatusMark tone={statusTone(jr.status)}>
+                                                        {jumpStatusLabel(jr.status, lang)}
+                                                    </StatusMark>
+                                                </TableCell>
+                                                <TableCell className="py-4 pr-6 align-top whitespace-normal">
+                                                    {jr.status === 'pending' && isOwner ? (
+                                                        <div className="flex flex-col gap-2">
+                                                            <Input
+                                                                aria-label="Decision note"
+                                                                placeholder={
+                                                                    lang === 'hi' ? 'नोट (वैकल्पिक)' : 'Note (optional)'
+                                                                }
+                                                                value={decisionNotes[jr.id] ?? ''}
+                                                                onChange={(e) =>
+                                                                    setDecisionNotes((prev) => ({
+                                                                        ...prev,
+                                                                        [jr.id]: e.target.value,
+                                                                    }))
+                                                                }
+                                                            />
+                                                            <div className="flex flex-wrap gap-2">
+                                                                <Button
+                                                                    type="button"
+                                                                    disabled={decidingId === jr.id}
+                                                                    onClick={() => handleDecideJump(jr.id, 'approved')}
+                                                                    className="min-h-10 bg-leaf text-white hover:bg-leaf/90"
+                                                                >
+                                                                    <CheckCircle2 data-icon="inline-start" />
+                                                                    {lang === 'hi' ? 'मंज़ूर' : 'Approve'}
+                                                                </Button>
+                                                                <Button
+                                                                    type="button"
+                                                                    disabled={decidingId === jr.id}
+                                                                    onClick={() => handleDecideJump(jr.id, 'rejected')}
+                                                                    className="min-h-10 bg-cherry text-white hover:bg-cherry/90"
+                                                                >
+                                                                    <XCircle data-icon="inline-start" />
+                                                                    {lang === 'hi' ? 'अस्वीकार' : 'Reject'}
+                                                                </Button>
+                                                            </div>
+                                                        </div>
+                                                    ) : (
+                                                        <span className="text-sm text-muted-foreground">
+                                                            {jr.decision_note ??
+                                                                (jr.status === 'pending'
+                                                                    ? lang === 'hi'
+                                                                        ? 'मालिक देखेंगे'
+                                                                        : 'Owner will decide'
+                                                                    : '—')}
+                                                        </span>
+                                                    )}
+                                                </TableCell>
                                             </TableRow>
                                         ))
                                     )}
@@ -509,143 +841,152 @@ export default function ScheduleIndex({ queue, assignments, machines, operators,
                             </Table>
                         </CardContent>
                     </Card>
-                </TabsContent>
+                </div>
+            )}
 
-                <TabsContent value="rates">
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="flex items-center gap-2 text-base">
-                                <Wrench className="size-4 text-[#2F6B54]" />
-                                <span>Service Rates (Owner Editable with Audit Reason)</span>
-                            </CardTitle>
-                            <CardDescription>
-                                Straw Reaper is seeded at ₹1,500/acre (assumed) and can be updated here by the Owner at
-                                any time.
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent className="p-0">
-                            <Table className="w-full table-fixed">
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead className="w-[28%] pl-6">Service</TableHead>
-                                        <TableHead className="w-[18%]">Rate</TableHead>
-                                        <TableHead className="w-[16%]">Deposit</TableHead>
-                                        <TableHead className="w-[38%] pr-6">Edit</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {services.map((svc) => (
-                                        <TableRow key={svc.id}>
-                                            <TableCell className="pl-6">
-                                                <div className="font-medium">{svc.name_en}</div>
-                                                <div className="text-xs text-muted-foreground">
-                                                    {svc.name_hi}
-                                                    {svc.rate_assumed ? ' · Assumed rate' : ''}
-                                                </div>
-                                            </TableCell>
-                                            <TableCell className="tabular-nums font-medium text-[#2F6B54]">
-                                                {formatInr(svc.rate_paise)} / {unitLabel(svc.billing_unit, 'en')}
-                                            </TableCell>
-                                            <TableCell className="tabular-nums text-xs text-muted-foreground">
-                                                {svc.deposit_paise > 0 ? formatInr(svc.deposit_paise) : '—'}
-                                            </TableCell>
-                                            <TableCell className="pr-6">
-                                                {isOwner ? (
-                                                    editingRateId === svc.id ? (
-                                                        <div className="flex flex-wrap items-center gap-2">
-                                                            <Input
-                                                                type="number"
-                                                                value={rateRupees}
-                                                                onChange={(e) => setRateRupees(e.target.value)}
-                                                                className="h-8 w-24"
-                                                                placeholder="₹"
-                                                            />
-                                                            <Input
-                                                                value={rateReason}
-                                                                onChange={(e) => setRateReason(e.target.value)}
-                                                                className="h-8 w-44"
-                                                                placeholder="Reason (required)"
-                                                            />
-                                                            <Button
-                                                                type="button"
-                                                                size="sm"
-                                                                disabled={!rateReason.trim()}
-                                                                onClick={() => handleUpdateRate(svc)}
-                                                            >
-                                                                Save
-                                                            </Button>
-                                                            <Button
-                                                                type="button"
-                                                                variant="ghost"
-                                                                size="sm"
-                                                                onClick={() => setEditingRateId(null)}
-                                                            >
-                                                                Cancel
-                                                            </Button>
-                                                        </div>
-                                                    ) : (
+            {section === 'rates' && (
+                <Card>
+                    <CardHeader>
+                        <CardTitle className="flex items-center gap-2 text-lg">
+                            <Wrench className="size-5 text-leaf" />
+                            <span>Service rates</span>
+                        </CardTitle>
+                        <CardDescription className="text-base">
+                            Straw Reaper is seeded at ₹1,500/acre (assumed). The Owner can change any rate here with a
+                            reason.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent className="p-0">
+                        <Table className="w-full table-fixed text-base">
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead className="w-[28%] py-3 pl-6">Service</TableHead>
+                                    <TableHead className="w-[18%] py-3">Rate</TableHead>
+                                    <TableHead className="w-[14%] py-3">Deposit</TableHead>
+                                    <TableHead className="w-[40%] py-3 pr-6">Edit</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {services.map((svc) => (
+                                    <TableRow key={svc.id}>
+                                        <TableCell className="py-4 pl-6 whitespace-normal">
+                                            <div className="font-medium">{svc.name_en}</div>
+                                            <div className="text-sm text-muted-foreground">
+                                                {svc.name_hi}
+                                                {svc.rate_assumed ? ', assumed rate' : ''}
+                                            </div>
+                                        </TableCell>
+                                        <TableCell className="py-4 font-medium tabular-nums text-leaf">
+                                            {formatInr(svc.rate_paise)} / {unitLabel(svc.billing_unit, 'en')}
+                                        </TableCell>
+                                        <TableCell className="py-4 text-sm tabular-nums text-muted-foreground">
+                                            {svc.deposit_paise > 0 ? formatInr(svc.deposit_paise) : '—'}
+                                        </TableCell>
+                                        <TableCell className="py-4 pr-6 whitespace-normal">
+                                            {isOwner ? (
+                                                editingRateId === svc.id ? (
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <Input
+                                                            type="number"
+                                                            aria-label="Rate in rupees"
+                                                            value={rateRupees}
+                                                            onChange={(e) => setRateRupees(e.target.value)}
+                                                            className="w-24"
+                                                            placeholder="₹"
+                                                        />
+                                                        <Input
+                                                            aria-label="Reason"
+                                                            value={rateReason}
+                                                            onChange={(e) => setRateReason(e.target.value)}
+                                                            className="w-44"
+                                                            placeholder="Reason (required)"
+                                                        />
                                                         <Button
                                                             type="button"
-                                                            variant="outline"
-                                                            size="sm"
-                                                            onClick={() => {
-                                                                setEditingRateId(svc.id);
-                                                                setRateRupees(String(svc.rate_paise / 100));
-                                                            }}
+                                                            disabled={!rateReason.trim()}
+                                                            onClick={() => handleUpdateRate(svc)}
                                                         >
-                                                            Change Rate
+                                                            Save
                                                         </Button>
-                                                    )
+                                                        <Button
+                                                            type="button"
+                                                            variant="ghost"
+                                                            onClick={() => setEditingRateId(null)}
+                                                        >
+                                                            Cancel
+                                                        </Button>
+                                                    </div>
                                                 ) : (
-                                                    <span className="text-xs text-muted-foreground">Owner only</span>
-                                                )}
-                                            </TableCell>
-                                        </TableRow>
-                                    ))}
-                                </TableBody>
-                            </Table>
-                        </CardContent>
-                    </Card>
-                </TabsContent>
-
-                <TabsContent value="audit">
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="text-base">Immutable Audit Trail</CardTitle>
-                            <CardDescription>
-                                Every manual override, slot displacement, rate update, and village change is logged with
-                                who, when, and why.
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent className="p-0">
-                            <Table className="w-full table-fixed">
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead className="w-[20%] pl-6">Event</TableHead>
-                                        <TableHead className="w-[34%]">Summary</TableHead>
-                                        <TableHead className="w-[28%]">Reason</TableHead>
-                                        <TableHead className="w-[18%] pr-6">Timestamp</TableHead>
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        onClick={() => {
+                                                            setEditingRateId(svc.id);
+                                                            setRateRupees(String(svc.rate_paise / 100));
+                                                        }}
+                                                    >
+                                                        Change rate
+                                                    </Button>
+                                                )
+                                            ) : (
+                                                <span className="text-sm text-muted-foreground">Owner only</span>
+                                            )}
+                                        </TableCell>
                                     </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {audit_logs.map((log) => (
+                                ))}
+                            </TableBody>
+                        </Table>
+                    </CardContent>
+                </Card>
+            )}
+
+            {section === 'audit' && (
+                <Card>
+                    <CardHeader>
+                        <CardTitle className="text-lg">Audit trail ({audit_logs.length} latest)</CardTitle>
+                        <CardDescription className="text-base">Entries cannot be edited or removed.</CardDescription>
+                    </CardHeader>
+                    <CardContent className="p-0">
+                        <Table className="w-full table-fixed text-base">
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead className="w-[20%] py-3 pl-6">Event</TableHead>
+                                    <TableHead className="w-[34%] py-3">Summary</TableHead>
+                                    <TableHead className="w-[28%] py-3">Reason</TableHead>
+                                    <TableHead className="w-[18%] py-3 pr-6">Time</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {audit_logs.length === 0 ? (
+                                    <TableRow>
+                                        <TableCell colSpan={4} className="p-0 first:pl-0 last:pr-0">
+                                            <EmptyState
+                                                title="No entries yet"
+                                                description="Changes will be logged here."
+                                            />
+                                        </TableCell>
+                                    </TableRow>
+                                ) : (
+                                    audit_logs.map((log) => (
                                         <TableRow key={log.id}>
-                                            <TableCell className="pl-6 font-mono text-xs">{log.event}</TableCell>
-                                            <TableCell className="text-sm">{log.summary}</TableCell>
-                                            <TableCell className="text-xs text-muted-foreground">
+                                            <TableCell className="py-4 pl-6 font-mono text-sm whitespace-normal break-words">
+                                                {log.event}
+                                            </TableCell>
+                                            <TableCell className="py-4 whitespace-normal">{log.summary}</TableCell>
+                                            <TableCell className="py-4 text-sm text-muted-foreground whitespace-normal">
                                                 {log.reason ?? '—'}
                                             </TableCell>
-                                            <TableCell className="pr-6 font-mono text-xs text-muted-foreground">
+                                            <TableCell className="py-4 pr-6 font-mono text-sm text-muted-foreground tabular-nums whitespace-normal">
                                                 {log.created_at.slice(0, 19).replace('T', ' ')}
                                             </TableCell>
                                         </TableRow>
-                                    ))}
-                                </TableBody>
-                            </Table>
-                        </CardContent>
-                    </Card>
-                </TabsContent>
-            </Tabs>
+                                    ))
+                                )}
+                            </TableBody>
+                        </Table>
+                    </CardContent>
+                </Card>
+            )}
         </AgriShell>
     );
 }

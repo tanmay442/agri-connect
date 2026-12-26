@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useSection } from '@/hooks/use-section';
 import { AgriShell } from '@/layouts/AgriShell';
 import {
     areaToSqM,
@@ -33,6 +33,7 @@ export default function FarmersIndex({ farmers, villages, groups }: Props) {
     const [lang, setLang] = useState<'hi' | 'en'>(user?.preferred_lang === 'en' ? 'en' : 'hi');
 
     const canManageVillages = user?.role === 'manager' || user?.role === 'owner';
+    const section = useSection(canManageVillages ? (['fields', 'villages'] as const) : (['fields'] as const), 'fields');
 
     // New farmer form
     const [fName, setFName] = useState('');
@@ -168,6 +169,8 @@ export default function FarmersIndex({ farmers, villages, groups }: Props) {
                 reason: vReason,
             },
             {
+                preserveUrl: true,
+                preserveScroll: true,
                 onSuccess: () => setEditingVillageId(null),
             },
         );
@@ -175,32 +178,35 @@ export default function FarmersIndex({ farmers, villages, groups }: Props) {
 
     return (
         <AgriShell
-            title={lang === 'hi' ? 'किसान, खेत और गाँव' : 'Farmers, Fields & Villages'}
+            title={
+                section === 'villages'
+                    ? lang === 'hi'
+                        ? 'गाँव व बीघा नियम'
+                        : 'Villages & bigha rules'
+                    : lang === 'hi'
+                      ? 'किसान व खेत'
+                      : 'Farmers & fields'
+            }
             subtitle={
-                lang === 'hi'
-                    ? 'बीघा, एकड़ या हेक्टेयर में खेत का क्षेत्रफल और GPS लोकेशन सहेजें'
-                    : 'Multi-unit land conversion (bigha, acre, hectare, sq km) with GPS field pins'
+                section === 'villages'
+                    ? lang === 'hi'
+                        ? 'हर गाँव का बीघा माप, दूरी और सत्यापन'
+                        : 'Local bigha size, travel time and verification for each village'
+                    : lang === 'hi'
+                      ? 'बीघा, एकड़ या हेक्टेयर में खेत का क्षेत्रफल और GPS लोकेशन सहेजें'
+                      : 'Save field area in bigha, acre, hectare or sq km, with a GPS pin'
             }
             lang={lang}
             onLangChange={setLang}
         >
-            <Tabs defaultValue="fields" className="space-y-6">
-                <TabsList>
-                    <TabsTrigger value="fields">{lang === 'hi' ? 'खेत व किसान' : 'Farmers & Fields'}</TabsTrigger>
-                    {canManageVillages && (
-                        <TabsTrigger value="villages">
-                            {lang === 'hi' ? 'गाँव व बीघा सेटिंग' : 'Villages & Bigha Rules'}
-                        </TabsTrigger>
-                    )}
-                </TabsList>
-
-                <TabsContent value="fields" className="space-y-8">
+            {section === 'fields' && (
+                <div className="flex flex-col gap-8">
                     <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                         {/* Add Field with Live Multi-Unit Conversion + GPS Pin */}
                         <Card>
                             <CardHeader>
                                 <CardTitle className="flex items-center gap-2 text-base">
-                                    <MapPin className="size-4 text-[#2F6B54]" />
+                                    <MapPin className="size-4 text-leaf" />
                                     <span>{lang === 'hi' ? 'नया खेत जोड़ें (इकाई रूपांतरण सहित)' : 'Add Saved Field'}</span>
                                 </CardTitle>
                                 <CardDescription>
@@ -272,6 +278,7 @@ export default function FarmersIndex({ farmers, villages, groups }: Props) {
                                                     <SelectItem value="bigha">Bigha / बीघा</SelectItem>
                                                     <SelectItem value="acre">Acre / एकड़</SelectItem>
                                                     <SelectItem value="hectare">Hectare / हेक्टेयर</SelectItem>
+                                                    <SelectItem value="sq_m">Sq m / वर्ग मीटर</SelectItem>
                                                     <SelectItem value="sq_km">Sq km</SelectItem>
                                                 </SelectContent>
                                             </Select>
@@ -291,7 +298,7 @@ export default function FarmersIndex({ farmers, villages, groups }: Props) {
 
                                     <div className="space-y-2">
                                         <Button type="button" variant="outline" size="sm" onClick={handleCaptureGps}>
-                                            <LocateFixed className="size-4 text-[#2F6B54]" />
+                                            <LocateFixed className="size-4 text-leaf" />
                                             <span>
                                                 {lang === 'hi'
                                                     ? 'क्या आप अभी खेत में खड़े हैं? (1-टैप GPS पिन)'
@@ -316,7 +323,7 @@ export default function FarmersIndex({ farmers, villages, groups }: Props) {
 
                                     <Button
                                         type="submit"
-                                        className="min-h-12 w-full bg-[#D9AE35] text-base font-bold text-[#16393F] hover:bg-[#c99e28]"
+                                        className="min-h-12 w-full bg-mustard text-base font-bold text-foreground hover:bg-mustard/85"
                                     >
                                         <Plus className="size-4" />
                                         <span>{lang === 'hi' ? 'खेत सहेजें' : 'Save Field'}</span>
@@ -443,7 +450,7 @@ export default function FarmersIndex({ farmers, villages, groups }: Props) {
                                             <TableCell className="align-top text-sm">
                                                 <div>{f.village?.name ?? f.custom_village_name ?? '—'}</div>
                                                 {f.village && !f.village.is_verified && (
-                                                    <div className="text-xs text-[#A8432F] font-semibold">
+                                                    <div className="text-xs text-cherry font-semibold">
                                                         Pending verification
                                                     </div>
                                                 )}
@@ -466,7 +473,7 @@ export default function FarmersIndex({ farmers, villages, groups }: Props) {
                                                                     bigha ({sqMToAcres(fld.area_sq_m).toFixed(2)} ac)
                                                                 </span>
                                                                 {fld.lat && fld.lng && (
-                                                                    <span className="ml-2 font-mono text-[11px] text-[#2F6B54]">
+                                                                    <span className="ml-2 font-mono text-[11px] text-leaf">
                                                                         [{fld.lat.toFixed(3)}, {fld.lng.toFixed(3)}]
                                                                     </span>
                                                                 )}
@@ -488,114 +495,114 @@ export default function FarmersIndex({ farmers, villages, groups }: Props) {
                             </Table>
                         </CardContent>
                     </Card>
-                </TabsContent>
+                </div>
+            )}
 
-                {canManageVillages && (
-                    <TabsContent value="villages">
-                        <Card>
-                            <CardHeader>
-                                <CardTitle className="flex items-center gap-2 text-base">
-                                    <ShieldCheck className="size-4 text-[#2F6B54]" />
-                                    <span>Villages, Bigha Conversion & Verification</span>
-                                </CardTitle>
-                                <CardDescription>
-                                    Default 1 bigha = 12,000 sq ft (0.275 ac). Changing a village’s bigha size applies
-                                    only to new fields; past fields keep their snapshot.
-                                </CardDescription>
-                            </CardHeader>
-                            <CardContent className="p-0">
-                                <Table className="w-full table-fixed">
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead className="w-[24%] pl-6">Village</TableHead>
-                                            <TableHead className="w-[14%]">Status</TableHead>
-                                            <TableHead className="w-[16%]">1 Bigha (sq ft)</TableHead>
-                                            <TableHead className="w-[14%]">Travel</TableHead>
-                                            <TableHead className="w-[32%] pr-6">Action</TableHead>
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                        {villages.map((v) => (
-                                            <TableRow key={v.id}>
-                                                <TableCell className="pl-6">
-                                                    <div className="font-medium">{v.name}</div>
-                                                    {v.name_hi && (
-                                                        <div className="text-xs text-muted-foreground">{v.name_hi}</div>
-                                                    )}
-                                                </TableCell>
-                                                <TableCell className="text-xs">
-                                                    {v.is_verified ? (
-                                                        <span className="text-[#2F6B54]">Verified</span>
-                                                    ) : (
-                                                        <span className="text-[#A8432F] font-semibold">Unverified</span>
-                                                    )}
-                                                </TableCell>
-                                                <TableCell className="tabular-nums text-sm">
-                                                    {v.bigha_sq_ft.toLocaleString()} sq ft
-                                                </TableCell>
-                                                <TableCell className="tabular-nums text-sm">
-                                                    {v.travel_minutes} min
-                                                </TableCell>
-                                                <TableCell className="pr-6">
-                                                    {editingVillageId === v.id ? (
-                                                        <div className="flex flex-wrap items-center gap-2">
-                                                            <Input
-                                                                type="number"
-                                                                value={vBighaSqFt}
-                                                                onChange={(e) => setVBighaSqFt(e.target.value)}
-                                                                className="h-8 w-24"
-                                                                aria-label="Bigha sq ft"
-                                                            />
-                                                            <Input
-                                                                type="number"
-                                                                value={vTravelMin}
-                                                                onChange={(e) => setVTravelMin(e.target.value)}
-                                                                className="h-8 w-20"
-                                                                aria-label="Travel minutes"
-                                                            />
-                                                            <Input
-                                                                placeholder="Audit reason (required)"
-                                                                value={vReason}
-                                                                onChange={(e) => setVReason(e.target.value)}
-                                                                className="h-8 w-44"
-                                                            />
-                                                            <Button
-                                                                type="button"
-                                                                size="sm"
-                                                                disabled={!vReason.trim()}
-                                                                onClick={() => handleSaveVillage(v)}
-                                                            >
-                                                                Save
-                                                            </Button>
-                                                            <Button
-                                                                type="button"
-                                                                variant="ghost"
-                                                                size="sm"
-                                                                onClick={() => setEditingVillageId(null)}
-                                                            >
-                                                                Cancel
-                                                            </Button>
-                                                        </div>
-                                                    ) : (
+            {section === 'villages' && (
+                <div>
+                    <Card>
+                        <CardHeader>
+                            <CardTitle className="flex items-center gap-2 text-base">
+                                <ShieldCheck className="size-4 text-leaf" />
+                                <span>Villages, Bigha Conversion & Verification</span>
+                            </CardTitle>
+                            <CardDescription>
+                                Default 1 bigha = 12,000 sq ft (0.275 ac). Changing a village’s bigha size applies only
+                                to new fields; past fields keep their snapshot.
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent className="p-0">
+                            <Table className="w-full table-fixed">
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead className="w-[24%] pl-6">Village</TableHead>
+                                        <TableHead className="w-[14%]">Status</TableHead>
+                                        <TableHead className="w-[16%]">1 Bigha (sq ft)</TableHead>
+                                        <TableHead className="w-[14%]">Travel</TableHead>
+                                        <TableHead className="w-[32%] pr-6">Action</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {villages.map((v) => (
+                                        <TableRow key={v.id}>
+                                            <TableCell className="pl-6">
+                                                <div className="font-medium">{v.name}</div>
+                                                {v.name_hi && (
+                                                    <div className="text-xs text-muted-foreground">{v.name_hi}</div>
+                                                )}
+                                            </TableCell>
+                                            <TableCell className="text-xs">
+                                                {v.is_verified ? (
+                                                    <span className="text-leaf">Verified</span>
+                                                ) : (
+                                                    <span className="text-cherry font-semibold">Unverified</span>
+                                                )}
+                                            </TableCell>
+                                            <TableCell className="tabular-nums text-sm">
+                                                {v.bigha_sq_ft.toLocaleString()} sq ft
+                                            </TableCell>
+                                            <TableCell className="tabular-nums text-sm">
+                                                {v.travel_minutes} min
+                                            </TableCell>
+                                            <TableCell className="pr-6">
+                                                {editingVillageId === v.id ? (
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <Input
+                                                            type="number"
+                                                            value={vBighaSqFt}
+                                                            onChange={(e) => setVBighaSqFt(e.target.value)}
+                                                            className="h-8 w-24"
+                                                            aria-label="Bigha sq ft"
+                                                        />
+                                                        <Input
+                                                            type="number"
+                                                            value={vTravelMin}
+                                                            onChange={(e) => setVTravelMin(e.target.value)}
+                                                            className="h-8 w-20"
+                                                            aria-label="Travel minutes"
+                                                        />
+                                                        <Input
+                                                            placeholder="Audit reason (required)"
+                                                            value={vReason}
+                                                            onChange={(e) => setVReason(e.target.value)}
+                                                            className="h-8 w-44"
+                                                        />
                                                         <Button
                                                             type="button"
-                                                            variant="outline"
                                                             size="sm"
-                                                            onClick={() => startEditVillage(v)}
+                                                            disabled={!vReason.trim()}
+                                                            onClick={() => handleSaveVillage(v)}
                                                         >
-                                                            {v.is_verified ? 'Edit Rules' : 'Verify & Configure'}
+                                                            Save
                                                         </Button>
-                                                    )}
-                                                </TableCell>
-                                            </TableRow>
-                                        ))}
-                                    </TableBody>
-                                </Table>
-                            </CardContent>
-                        </Card>
-                    </TabsContent>
-                )}
-            </Tabs>
+                                                        <Button
+                                                            type="button"
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            onClick={() => setEditingVillageId(null)}
+                                                        >
+                                                            Cancel
+                                                        </Button>
+                                                    </div>
+                                                ) : (
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        size="sm"
+                                                        onClick={() => startEditVillage(v)}
+                                                    >
+                                                        {v.is_verified ? 'Edit Rules' : 'Verify & Configure'}
+                                                    </Button>
+                                                )}
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        </CardContent>
+                    </Card>
+                </div>
+            )}
         </AgriShell>
     );
 }

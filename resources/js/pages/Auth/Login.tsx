@@ -216,19 +216,19 @@ export default function Login({ villages }: Props) {
     };
 
     return (
-        <div className="min-h-screen bg-[#FCF6DF] text-[#16393F]">
+        <div className="min-h-screen bg-background text-foreground">
             <Head title="Sign in — Dharti Agri Rentals" />
 
             {/* Deep teal top bar */}
-            <header className="bg-[#16393F] text-[#FCF6DF] border-b border-[#2B5C63]">
+            <header className="bg-teal text-background border-b border-sidebar-border">
                 <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
                     <div className="flex items-center gap-3">
-                        <Tractor className="size-6 text-[#D9AE35]" />
+                        <Tractor className="size-6 text-mustard" />
                         <div>
                             <div className="text-base font-bold tracking-tight">
                                 {lang === 'hi' ? 'धरती कृषि किराया' : 'Dharti Agri Rentals'}
                             </div>
-                            <div className="text-xs text-[#FCF6DF]/80">
+                            <div className="text-xs text-background/80">
                                 {lang === 'hi' ? 'इंदौर कृषि मशीनरी केंद्र' : 'Indore Farm Equipment Rental Hub'}
                             </div>
                         </div>
@@ -238,7 +238,7 @@ export default function Login({ villages }: Props) {
                         type="button"
                         variant="outline"
                         onClick={() => setLang(lang === 'hi' ? 'en' : 'hi')}
-                        className="min-h-11 border-[#95B08C]/60 bg-transparent text-[#FCF6DF] hover:bg-[#224E55] hover:text-[#FCF6DF]"
+                        className="min-h-11 border-sage/60 bg-transparent text-background hover:bg-sidebar-accent hover:text-background"
                     >
                         <Languages className="size-4" />
                         <span>{lang === 'hi' ? 'English' : 'हिंदी'}</span>
@@ -253,21 +253,21 @@ export default function Login({ villages }: Props) {
                     alt="Malwa farmland illustration"
                     className="h-full w-full object-cover object-center opacity-95"
                 />
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#FCF6DF] via-[#FCF6DF]/70 to-transparent" />
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-background via-background/70 to-transparent" />
             </div>
 
             <main className="mx-auto -mt-8 relative z-10 grid max-w-6xl grid-cols-1 gap-8 px-6 pb-14 lg:grid-cols-12">
                 {/* Left: Farmer Phone + OTP Sign-In (solid off-white card) */}
                 <section className="lg:col-span-7 space-y-6">
-                    <Card className="bg-[#FFFDF4] border-2 border-[#95B08C] shadow-none">
+                    <Card>
                         <CardHeader>
-                            <CardTitle className="flex items-center gap-2.5 text-xl font-bold text-[#16393F]">
-                                <Phone className="size-5 text-[#16393F]" />
+                            <CardTitle className="flex items-center gap-2.5 text-xl font-bold text-foreground">
+                                <Phone className="size-5 text-foreground" />
                                 <span>
                                     {lang === 'hi' ? 'किसान लॉगिन (फ़ोन नंबर व OTP)' : 'Farmer Sign In (Phone & OTP)'}
                                 </span>
                             </CardTitle>
-                            <CardDescription className="text-base text-[#3D5F63]">
+                            <CardDescription className="text-base text-muted-foreground">
                                 {lang === 'hi'
                                     ? 'सिर्फ मोबाइल नंबर डालें — डेमो के लिए OTP 123456 है।'
                                     : 'Enter your 10-digit mobile number. Demo OTP is 123456.'}
@@ -276,7 +276,7 @@ export default function Login({ villages }: Props) {
 
                         <CardContent>
                             {error && (
-                                <Alert className="mb-4 border-0 bg-[#A8432F] text-white">
+                                <Alert className="mb-4 border-0 bg-cherry text-white">
                                     <AlertDescription className="text-white font-medium">{error}</AlertDescription>
                                 </Alert>
                             )}
@@ -284,7 +284,7 @@ export default function Login({ villages }: Props) {
                             {step === 'phone' ? (
                                 <form onSubmit={handleSendOtp} className="space-y-5">
                                     <div className="space-y-2">
-                                        <Label htmlFor="phone" className="text-base font-semibold text-[#16393F]">
+                                        <Label htmlFor="phone" className="text-base font-semibold text-foreground">
                                             {lang === 'hi' ? 'मोबाइल नंबर' : 'Mobile Number'}
                                         </Label>
                                         <Input
@@ -294,10 +294,10 @@ export default function Login({ villages }: Props) {
                                             placeholder="98260 90001"
                                             value={phone}
                                             onChange={(e) => setPhone(e.target.value)}
-                                            className="h-12 bg-white text-lg tracking-wider border-[#95B08C] text-[#16393F]"
+                                            className="h-12 bg-white text-lg tracking-wider border-sage text-foreground"
                                             required
                                         />
-                                        <p className="text-sm text-[#3D5F63]">
+                                        <p className="text-sm text-muted-foreground">
                                             {lang === 'hi'
                                                 ? 'पहले से दर्ज नंबर (जैसे 9826090001) डालने पर आपका गाँव और खेत अपने आप दिखेंगे।'
                                                 : 'Try returning farmer 9826090001, or enter any new 10-digit number to register.'}
@@ -307,7 +307,7 @@ export default function Login({ villages }: Props) {
                                     <Button
                                         type="submit"
                                         disabled={busy || phone.replace(/\D/g, '').length < 10}
-                                        className="min-h-12 w-full bg-[#D9AE35] text-base font-bold text-[#16393F] hover:bg-[#c99e28]"
+                                        className="min-h-12 w-full bg-mustard text-base font-bold text-foreground hover:bg-mustard/85"
                                     >
                                         {busy
                                             ? lang === 'hi'
@@ -321,7 +321,7 @@ export default function Login({ villages }: Props) {
                             ) : (
                                 <form onSubmit={handleVerifyOtp} className="space-y-5">
                                     {returningFarmer ? (
-                                        <div className="rounded-lg bg-[#2F6B54] p-4 text-white">
+                                        <div className="rounded-lg bg-leaf p-4 text-white">
                                             <div className="flex items-center gap-2 text-base font-semibold">
                                                 <CheckCircle2 className="size-5" />
                                                 <span>
@@ -339,8 +339,8 @@ export default function Login({ villages }: Props) {
                                             </p>
                                         </div>
                                     ) : (
-                                        <div className="space-y-4 rounded-lg border border-[#95B08C] bg-[#FCF6DF]/50 p-4">
-                                            <div className="text-base font-semibold text-[#16393F]">
+                                        <div className="space-y-4 rounded-lg border border-sage bg-background/50 p-4">
+                                            <div className="text-base font-semibold text-foreground">
                                                 {lang === 'hi'
                                                     ? 'नया किसान पंजीकरण (30 सेकंड में)'
                                                     : 'Quick First-Time Setup'}
@@ -465,6 +465,7 @@ export default function Login({ villages }: Props) {
                                                             <SelectItem value="bigha">Bigha / बीघा</SelectItem>
                                                             <SelectItem value="acre">Acre / एकड़</SelectItem>
                                                             <SelectItem value="hectare">Hectare / हेक्टेयर</SelectItem>
+                                                            <SelectItem value="sq_m">Sq m / वर्ग मीटर</SelectItem>
                                                             <SelectItem value="sq_km">Sq km</SelectItem>
                                                         </SelectContent>
                                                     </Select>
@@ -472,7 +473,7 @@ export default function Login({ villages }: Props) {
                                             </div>
 
                                             {liveAcres !== null && (
-                                                <p className="text-sm text-[#3D5F63] tabular-nums">
+                                                <p className="text-sm text-muted-foreground tabular-nums">
                                                     {lang === 'hi'
                                                         ? `= लगभग ${liveAcres.toFixed(2)} एकड़ (${selectedVillage?.bigha_sq_ft ?? DEFAULT_BIGHA_SQ_FT} वर्ग फुट/बीघा)`
                                                         : `= approx ${liveAcres.toFixed(2)} acres (at ${(selectedVillage?.bigha_sq_ft ?? DEFAULT_BIGHA_SQ_FT).toLocaleString()} sq ft/bigha)`}
@@ -484,16 +485,18 @@ export default function Login({ villages }: Props) {
                                                     type="button"
                                                     variant="outline"
                                                     onClick={handleLocateField}
-                                                    className="min-h-12 bg-white border-[#16393F] text-[#16393F]"
+                                                    className="min-h-12 bg-white border-teal text-foreground"
                                                 >
-                                                    <LocateFixed className="size-5 text-[#2F6B54]" />
+                                                    <LocateFixed className="size-5 text-leaf" />
                                                     <span>
                                                         {lang === 'hi'
                                                             ? 'क्या आप अभी खेत में खड़े हैं? (पिन लगाएँ)'
                                                             : 'Standing in your field now? Pin GPS'}
                                                     </span>
                                                 </Button>
-                                                {geoMsg && <span className="text-sm text-[#3D5F63]">{geoMsg}</span>}
+                                                {geoMsg && (
+                                                    <span className="text-sm text-muted-foreground">{geoMsg}</span>
+                                                )}
                                             </div>
                                         </div>
                                     )}
@@ -523,7 +526,7 @@ export default function Login({ villages }: Props) {
                                         <Button
                                             type="submit"
                                             disabled={busy}
-                                            className="min-h-12 flex-1 bg-[#D9AE35] text-base font-bold text-[#16393F] hover:bg-[#c99e28]"
+                                            className="min-h-12 flex-1 bg-mustard text-base font-bold text-foreground hover:bg-mustard/85"
                                         >
                                             {busy
                                                 ? lang === 'hi'
@@ -542,13 +545,13 @@ export default function Login({ villages }: Props) {
 
                 {/* Right: Staff Google Login + 1-Click Demo Role Switcher */}
                 <section className="lg:col-span-5 space-y-6">
-                    <Card className="bg-[#FFFDF4] border-2 border-[#95B08C] shadow-none">
+                    <Card>
                         <CardHeader>
-                            <CardTitle className="flex items-center gap-2 text-lg font-bold text-[#16393F]">
-                                <ShieldCheck className="size-5 text-[#2F6B54]" />
+                            <CardTitle className="flex items-center gap-2 text-lg font-bold text-foreground">
+                                <ShieldCheck className="size-5 text-leaf" />
                                 <span>{lang === 'hi' ? 'स्टाफ व मालिक लॉगिन' : 'Staff & Owner Sign In'}</span>
                             </CardTitle>
-                            <CardDescription className="text-sm text-[#3D5F63]">
+                            <CardDescription className="text-sm text-muted-foreground">
                                 {lang === 'hi'
                                     ? 'प्रबंधक, मालिक और कार्यालय स्टाफ Google खाते से लॉगिन करें।'
                                     : 'Managers and owners can sign in with Google.'}
@@ -557,20 +560,20 @@ export default function Login({ villages }: Props) {
                         <CardContent>
                             <a
                                 href="/auth/google/redirect"
-                                className="inline-flex min-h-12 w-full items-center justify-center rounded-md border-2 border-[#16393F] bg-[#FFFDF4] px-4 text-base font-semibold text-[#16393F] transition-colors hover:bg-[#16393F] hover:text-[#FCF6DF]"
+                                className="inline-flex min-h-12 w-full items-center justify-center rounded-md border-2 border-teal bg-card px-4 text-base font-semibold text-foreground transition-colors hover:bg-teal hover:text-background"
                             >
                                 Continue with Google
                             </a>
                         </CardContent>
                     </Card>
 
-                    <Card className="bg-[#FFFDF4] border-2 border-[#95B08C] shadow-none">
+                    <Card>
                         <CardHeader>
-                            <CardTitle className="flex items-center gap-2 text-lg font-bold text-[#16393F]">
-                                <UserCheck className="size-5 text-[#2F6B54]" />
+                            <CardTitle className="flex items-center gap-2 text-lg font-bold text-foreground">
+                                <UserCheck className="size-5 text-leaf" />
                                 <span>{lang === 'hi' ? 'डेमो भूमिका चुनें (1-क्लिक)' : '1-Click Demo Role Switcher'}</span>
                             </CardTitle>
-                            <CardDescription className="text-sm text-[#3D5F63]">
+                            <CardDescription className="text-sm text-muted-foreground">
                                 {lang === 'hi'
                                     ? 'हैकथॉन डेमो के लिए किसी भी भूमिका में तुरंत प्रवेश करें।'
                                     : 'Jump straight into any of the 6 roles with seeded Indore data.'}
@@ -583,23 +586,25 @@ export default function Login({ villages }: Props) {
                                     type="button"
                                     onClick={() => handleDemoRole(item.role)}
                                     className={cn(
-                                        'min-h-14 w-full rounded-lg border border-[#95B08C] bg-white px-4 py-3 text-left transition-colors hover:border-[#16393F] hover:bg-[#FCF6DF]',
+                                        'min-h-14 w-full rounded-lg border border-sage bg-white px-4 py-3 text-left transition-colors hover:border-teal hover:bg-background',
                                     )}
                                 >
                                     <div className="flex items-center justify-between">
-                                        <span className="text-base font-semibold text-[#16393F]">
+                                        <span className="text-base font-semibold text-foreground">
                                             {lang === 'hi' ? item.labelHi : item.labelEn}
                                         </span>
-                                        <span className="text-xs font-mono uppercase text-[#3D5F63]">{item.role}</span>
+                                        <span className="text-xs font-mono uppercase text-muted-foreground">
+                                            {item.role}
+                                        </span>
                                     </div>
-                                    <p className="mt-0.5 text-sm text-[#3D5F63]">{item.desc}</p>
+                                    <p className="mt-0.5 text-sm text-muted-foreground">{item.desc}</p>
                                 </button>
                             ))}
                         </CardContent>
                     </Card>
 
-                    <Separator className="bg-[#95B08C]" />
-                    <p className="text-sm text-[#3D5F63] leading-relaxed">
+                    <Separator className="bg-sage" />
+                    <p className="text-sm text-muted-foreground leading-relaxed">
                         Dharti Agri Rentals · Indore, Madhya Pradesh · 8 Villages · 8 Tractors · 5 Seed Drills · 2
                         Combine Harvesters · 2 Straw Reapers · Small Tools
                     </p>

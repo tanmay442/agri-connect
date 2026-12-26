@@ -77,12 +77,14 @@ export function DateTimePicker({ id, value, onChange, disabled }: DateTimePicker
 
     return (
         <div className="flex gap-2">
-            <DatePicker
-                id={id}
-                value={date}
-                disabled={disabled}
-                onChange={(next) => onChange(next ? `${next}T${time}` : '')}
-            />
+            <div className="min-w-0 flex-1">
+                <DatePicker
+                    id={id}
+                    value={date}
+                    disabled={disabled}
+                    onChange={(next) => onChange(next ? `${next}T${time}` : '')}
+                />
+            </div>
             <Input
                 type="time"
                 aria-label="Time"
@@ -90,7 +92,7 @@ export function DateTimePicker({ id, value, onChange, disabled }: DateTimePicker
                 disabled={disabled}
                 step={300}
                 onChange={(event) => onChange(`${date || format(new Date(), 'yyyy-MM-dd')}T${event.target.value}`)}
-                className="w-28 shrink-0 [&::-webkit-calendar-picker-indicator]:hidden"
+                className="w-32 shrink-0 [&::-webkit-calendar-picker-indicator]:hidden"
             />
         </div>
     );

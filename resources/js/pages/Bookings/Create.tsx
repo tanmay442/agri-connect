@@ -1,17 +1,20 @@
 import { router, usePage } from '@inertiajs/react';
-import { Check, ChevronLeft, ChevronRight, Users, Volume2 } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Volume2 } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useMemo, useState } from 'react';
 import { DatePicker } from '@/components/DatePicker';
+import { EmptyState } from '@/components/EmptyState';
 import { ServiceLineArt } from '@/components/ServiceLineArt';
+import { StatusMark, statusTone } from '@/components/StatusMark';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Separator } from '@/components/ui/separator';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
+import { useSection } from '@/hooks/use-section';
 import { AgriShell } from '@/layouts/AgriShell';
 import { cn } from '@/lib/utils';
 import {
@@ -42,6 +45,7 @@ export default function BookingsCreate({ services, farmers, recent_bookings }: P
     const [lang, setLang] = useState<'hi' | 'en'>(user?.preferred_lang === 'en' ? 'en' : 'hi');
 
     const canGroupBook = user?.role === 'sarpanch' || user?.role === 'manager' || user?.role === 'owner';
+    const section = useSection(canGroupBook ? (['single', 'group'] as const) : (['single'] as const), 'single');
 
     // 4-step single booking state
     const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
@@ -128,6 +132,7 @@ export default function BookingsCreate({ services, farmers, recent_bookings }: P
                 entries,
             },
             {
+                preserveUrl: true,
                 onFinish: () => setSubmitting(false),
                 onSuccess: () => setSelectedFarmerIds([]),
             },
@@ -136,29 +141,29 @@ export default function BookingsCreate({ services, farmers, recent_bookings }: P
 
     return (
         <AgriShell
-            title={lang === 'hi' ? 'मशीन बुक करें' : 'Book Equipment'}
+            title={
+                section === 'group'
+                    ? lang === 'hi'
+                        ? 'सरपंच समूह बुकिंग'
+                        : 'Sarpanch group booking'
+                    : lang === 'hi'
+                      ? 'मशीन बुक करें'
+                      : 'Book a machine'
+            }
             subtitle={
-                lang === 'hi'
-                    ? '4 आसान कदम: मशीन चुनें → खेत → तारीख → पक्का करें'
-                    : '4 visual steps: Machine → Field → Day → Confirm'
+                section === 'group'
+                    ? lang === 'hi'
+                        ? 'एक ही दिन, एक ही मशीन, कई परिवार एक साथ'
+                        : 'One machine, one day, many families in a single request'
+                    : lang === 'hi'
+                      ? '4 आसान कदम: मशीन चुनें → खेत → तारीख → पक्का करें'
+                      : '4 steps: machine, field, day, confirm'
             }
             lang={lang}
             onLangChange={setLang}
         >
-            <Tabs defaultValue="single" className="space-y-6">
-                {canGroupBook && (
-                    <TabsList>
-                        <TabsTrigger value="single">
-                            {lang === 'hi' ? 'एकल बुकिंग (4 कदम)' : 'Single Booking (4 Steps)'}
-                        </TabsTrigger>
-                        <TabsTrigger value="group">
-                            <Users className="size-4" />
-                            <span>{lang === 'hi' ? 'सरपंच समूह बुकिंग (एक साथ)' : 'Sarpanch Group Booking'}</span>
-                        </TabsTrigger>
-                    </TabsList>
-                )}
-
-                <TabsContent value="single" className="space-y-6">
+            {section === 'single' && (
+                <div className="flex flex-col gap-6">
                     {/* Clean 4-step progress strip */}
                     <div className="grid grid-cols-4 gap-2">
                         {[
@@ -174,10 +179,10 @@ export default function BookingsCreate({ services, farmers, recent_bookings }: P
                                 className={cn(
                                     'rounded-md border px-3 py-2 text-left text-xs font-medium transition-colors',
                                     step === s.n
-                                        ? 'border-[#16393F] bg-[#D9AE35] text-[#16393F] font-bold'
+                                        ? 'border-teal bg-mustard text-foreground font-bold'
                                         : step > s.n
-                                          ? 'border-[#2F6B54] bg-[#2F6B54] text-white'
-                                          : 'border-[#95B08C] bg-[#FFFDF4] text-[#3D5F63]',
+                                          ? 'border-leaf bg-leaf text-white'
+                                          : 'border-sage bg-card text-muted-foreground',
                                 )}
                             >
                                 {lang === 'hi' ? s.hi : s.en}
@@ -203,10 +208,10 @@ export default function BookingsCreate({ services, farmers, recent_bookings }: P
                                                 }
                                             }}
                                             className={cn(
-                                                'cursor-pointer rounded-xl border-2 bg-[#FFFDF4] p-5 transition-colors',
+                                                'cursor-pointer rounded-xl border-2 bg-card p-5 transition-colors',
                                                 selected
-                                                    ? 'border-[#2F6B54] ring-2 ring-[#2F6B54]/30'
-                                                    : 'border-[#95B08C] hover:border-[#16393F]',
+                                                    ? 'border-leaf ring-2 ring-leaf/30'
+                                                    : 'border-sage hover:border-teal',
                                             )}
                                         >
                                             <div className="flex items-start justify-between">
@@ -232,7 +237,7 @@ export default function BookingsCreate({ services, farmers, recent_bookings }: P
                                             <div className="text-xs text-muted-foreground">
                                                 {lang === 'hi' ? svc.name_en : svc.name_hi}
                                             </div>
-                                            <div className="mt-3 text-lg font-bold tabular-nums text-[#2F6B54]">
+                                            <div className="mt-3 text-lg font-bold tabular-nums text-leaf">
                                                 {formatInr(svc.rate_paise)}
                                                 <span className="text-xs font-normal text-muted-foreground">
                                                     {' '}
@@ -292,8 +297,8 @@ export default function BookingsCreate({ services, farmers, recent_bookings }: P
                                                             className={cn(
                                                                 'rounded-lg border-2 p-4 text-left transition-colors',
                                                                 chosen
-                                                                    ? 'border-[#2F6B54] bg-[#2F6B54]/10'
-                                                                    : 'border-[#95B08C] bg-[#FFFDF4] hover:border-[#16393F]',
+                                                                    ? 'border-leaf bg-leaf/10'
+                                                                    : 'border-sage bg-card hover:border-teal',
                                                             )}
                                                         >
                                                             <div className="font-medium text-foreground">
@@ -415,7 +420,7 @@ export default function BookingsCreate({ services, farmers, recent_bookings }: P
                         )}
 
                         {step === 4 && (
-                            <Card className="border-emerald-500/40">
+                            <Card className="ring-2 ring-leaf">
                                 <CardHeader>
                                     <CardTitle className="text-lg">
                                         {lang === 'hi' ? 'बुकिंग पक्की करें' : 'Confirm Booking'}
@@ -444,7 +449,7 @@ export default function BookingsCreate({ services, farmers, recent_bookings }: P
                                             <div className="text-xs text-muted-foreground">
                                                 {lang === 'hi' ? 'किराया' : 'Rate'}
                                             </div>
-                                            <div className="mt-1 font-medium text-emerald-400 tabular-nums">
+                                            <div className="mt-1 font-medium text-leaf tabular-nums">
                                                 {selectedService
                                                     ? `${formatInr(selectedService.rate_paise)} / ${unitLabel(selectedService.billing_unit, lang)}`
                                                     : '—'}
@@ -487,7 +492,7 @@ export default function BookingsCreate({ services, farmers, recent_bookings }: P
                                 <Button
                                     type="button"
                                     onClick={() => setStep((s) => (s < 4 ? ((s + 1) as 1 | 2 | 3 | 4) : s))}
-                                    className="min-h-12 bg-[#D9AE35] px-6 text-base font-bold text-[#16393F] hover:bg-[#c99e28]"
+                                    className="min-h-12 bg-mustard px-6 text-base font-bold text-foreground hover:bg-mustard/85"
                                 >
                                     <span>{lang === 'hi' ? 'आगे बढ़ें' : 'Next'}</span>
                                     <ChevronRight className="size-4" />
@@ -496,7 +501,7 @@ export default function BookingsCreate({ services, farmers, recent_bookings }: P
                                 <Button
                                     type="submit"
                                     disabled={submitting}
-                                    className="min-h-12 bg-[#D9AE35] px-7 text-base font-bold text-[#16393F] hover:bg-[#c99e28]"
+                                    className="min-h-12 bg-mustard px-7 text-base font-bold text-foreground hover:bg-mustard/85"
                                 >
                                     <Check className="size-4" />
                                     <span>
@@ -512,149 +517,151 @@ export default function BookingsCreate({ services, farmers, recent_bookings }: P
                             )}
                         </div>
                     </form>
-                </TabsContent>
+                </div>
+            )}
 
-                {canGroupBook && (
-                    <TabsContent value="group">
-                        <Card>
-                            <CardHeader>
-                                <CardTitle className="text-base">
-                                    {lang === 'hi'
-                                        ? 'सरपंच / समूह प्रमुख — कई परिवारों की एक साथ बुकिंग'
-                                        : 'Sarpanch / Group Lead Batch Booking'}
-                                </CardTitle>
-                                <CardDescription>
-                                    {lang === 'hi'
-                                        ? 'स्वीकृत समूह के किसानों को अपने आप समूह छूट दर लागू होती है।'
-                                        : 'Approved farmer group members automatically receive their group discount rate.'}
-                                </CardDescription>
-                            </CardHeader>
-                            <CardContent>
-                                <form onSubmit={handleSubmitGroup} className="space-y-5">
-                                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                                        <div className="space-y-2">
-                                            <Label>{lang === 'hi' ? 'मशीन चुनें' : 'Machine'}</Label>
-                                            <Select
-                                                value={String(groupServiceId)}
-                                                onValueChange={(v) => v && setGroupServiceId(Number(v))}
-                                            >
-                                                <SelectTrigger className="w-full">
-                                                    <SelectValue />
-                                                </SelectTrigger>
-                                                <SelectContent>
-                                                    {services.map((s) => (
-                                                        <SelectItem key={s.id} value={String(s.id)}>
-                                                            {s.name_hi} ({formatInr(s.rate_paise)})
-                                                        </SelectItem>
-                                                    ))}
-                                                </SelectContent>
-                                            </Select>
-                                        </div>
-                                        <div className="space-y-2">
-                                            <Label>{lang === 'hi' ? 'तारीख' : 'Preferred Date'}</Label>
-                                            <DatePicker value={groupDate} onChange={setGroupDate} />
-                                        </div>
-                                        <div className="space-y-2">
-                                            <Label>{lang === 'hi' ? 'फसल' : 'Crop'}</Label>
-                                            <Input value={groupCrop} onChange={(e) => setGroupCrop(e.target.value)} />
-                                        </div>
-                                    </div>
-
+            {section === 'group' && (
+                <div>
+                    <Card>
+                        <CardHeader>
+                            <CardTitle className="text-base">
+                                {lang === 'hi'
+                                    ? 'सरपंच / समूह प्रमुख — कई परिवारों की एक साथ बुकिंग'
+                                    : 'Sarpanch / Group Lead Batch Booking'}
+                            </CardTitle>
+                            <CardDescription>
+                                {lang === 'hi'
+                                    ? 'स्वीकृत समूह के किसानों को अपने आप समूह छूट दर लागू होती है।'
+                                    : 'Approved farmer group members automatically receive their group discount rate.'}
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                            <form onSubmit={handleSubmitGroup} className="space-y-5">
+                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                                     <div className="space-y-2">
-                                        <Label>
-                                            {lang === 'hi'
-                                                ? `किसान चुनें (${selectedFarmerIds.length} चुने गए)`
-                                                : `Select Families (${selectedFarmerIds.length} selected)`}
-                                        </Label>
-                                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                                            {farmers.map((f) => {
-                                                const checked = selectedFarmerIds.includes(f.id);
-                                                return (
-                                                    <label
-                                                        key={f.id}
-                                                        className={cn(
-                                                            'flex items-center gap-3 rounded-lg border p-3 text-sm cursor-pointer transition-colors',
-                                                            checked
-                                                                ? 'border-emerald-500 bg-emerald-500/5'
-                                                                : 'border-border hover:bg-accent/40',
-                                                        )}
-                                                    >
-                                                        <Checkbox
-                                                            checked={checked}
-                                                            onCheckedChange={() => toggleGroupFarmer(f.id)}
-                                                        />
-                                                        <div className="min-w-0">
-                                                            <div className="truncate font-medium">{f.name}</div>
-                                                            <div className="text-xs text-muted-foreground truncate">
-                                                                {f.village?.name ?? f.custom_village_name ?? 'Indore'}
-                                                                {f.group_approved ? ' · Group rate' : ''}
-                                                            </div>
-                                                        </div>
-                                                    </label>
-                                                );
-                                            })}
-                                        </div>
+                                        <Label>{lang === 'hi' ? 'मशीन चुनें' : 'Machine'}</Label>
+                                        <Select
+                                            value={String(groupServiceId)}
+                                            onValueChange={(v) => v && setGroupServiceId(Number(v))}
+                                        >
+                                            <SelectTrigger className="w-full">
+                                                <SelectValue />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {services.map((s) => (
+                                                    <SelectItem key={s.id} value={String(s.id)}>
+                                                        {s.name_hi} ({formatInr(s.rate_paise)})
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
                                     </div>
+                                    <div className="space-y-2">
+                                        <Label>{lang === 'hi' ? 'तारीख' : 'Preferred Date'}</Label>
+                                        <DatePicker value={groupDate} onChange={setGroupDate} />
+                                    </div>
+                                    <div className="space-y-2">
+                                        <Label>{lang === 'hi' ? 'फसल' : 'Crop'}</Label>
+                                        <Input value={groupCrop} onChange={(e) => setGroupCrop(e.target.value)} />
+                                    </div>
+                                </div>
 
-                                    <Button
-                                        type="submit"
-                                        disabled={submitting || selectedFarmerIds.length === 0}
-                                        className="min-h-12 bg-[#D9AE35] px-6 text-base font-bold text-[#16393F] hover:bg-[#c99e28]"
-                                    >
+                                <div className="space-y-2">
+                                    <Label>
                                         {lang === 'hi'
-                                            ? `${selectedFarmerIds.length} परिवारों की बुकिंग दर्ज करें`
-                                            : `Submit Batch (${selectedFarmerIds.length} Families)`}
-                                    </Button>
-                                </form>
-                            </CardContent>
-                        </Card>
-                    </TabsContent>
-                )}
-            </Tabs>
+                                            ? `किसान चुनें (${selectedFarmerIds.length} चुने गए)`
+                                            : `Select Families (${selectedFarmerIds.length} selected)`}
+                                    </Label>
+                                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                                        {farmers.map((f) => {
+                                            const checked = selectedFarmerIds.includes(f.id);
+                                            return (
+                                                <label
+                                                    key={f.id}
+                                                    className={cn(
+                                                        'flex min-h-16 cursor-pointer items-center gap-3 rounded-lg border p-4 text-base transition-colors',
+                                                        checked
+                                                            ? 'border-leaf bg-leaf/10'
+                                                            : 'border-border bg-card hover:bg-accent/40',
+                                                    )}
+                                                >
+                                                    <Checkbox
+                                                        checked={checked}
+                                                        onCheckedChange={() => toggleGroupFarmer(f.id)}
+                                                    />
+                                                    <div className="min-w-0">
+                                                        <div className="truncate font-medium">{f.name}</div>
+                                                        <div className="text-xs text-muted-foreground truncate">
+                                                            {f.village?.name ?? f.custom_village_name ?? 'Indore'}
+                                                            {f.group_approved ? ', group rate' : ''}
+                                                        </div>
+                                                    </div>
+                                                </label>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
 
-            {/* Recent bookings history */}
-            <section className="mt-10 space-y-3">
-                <h2 className="text-sm font-medium text-muted-foreground">
-                    {lang === 'hi' ? 'हाल की बुकिंग' : 'Recent Bookings'}
-                </h2>
-                <Card>
+                                <Button
+                                    type="submit"
+                                    disabled={submitting || selectedFarmerIds.length === 0}
+                                    className="min-h-12 bg-mustard px-6 text-base font-bold text-foreground hover:bg-mustard/85"
+                                >
+                                    {lang === 'hi'
+                                        ? `${selectedFarmerIds.length} परिवारों की बुकिंग दर्ज करें`
+                                        : `Submit Batch (${selectedFarmerIds.length} Families)`}
+                                </Button>
+                            </form>
+                        </CardContent>
+                    </Card>
+                </div>
+            )}
+
+            <section className="mt-10 flex flex-col gap-3">
+                <h2 className="text-lg font-semibold">{lang === 'hi' ? 'हाल की बुकिंग' : 'Recent bookings'}</h2>
+                <Card className="overflow-hidden py-0">
                     <CardContent className="p-0">
                         {recent_bookings.length === 0 ? (
-                            <p className="p-6 text-center text-sm text-muted-foreground">
-                                {lang === 'hi' ? 'अभी कोई बुकिंग नहीं है।' : 'No bookings yet.'}
-                            </p>
+                            <EmptyState
+                                title={lang === 'hi' ? 'अभी कोई बुकिंग नहीं' : 'No bookings yet'}
+                                description={
+                                    lang === 'hi'
+                                        ? 'ऊपर मशीन चुनकर पहली बुकिंग करें।'
+                                        : 'Pick a machine above to make the first booking.'
+                                }
+                            />
                         ) : (
-                            <div className="divide-y divide-border">
-                                {recent_bookings.map((b) => (
-                                    <div
-                                        key={b.id}
-                                        className="flex flex-wrap items-center justify-between gap-4 px-5 py-3.5 text-sm"
-                                    >
-                                        <div>
-                                            <div className="font-medium">
-                                                {b.booking_code} ·{' '}
-                                                {b.service
-                                                    ? lang === 'hi'
-                                                        ? b.service.name_hi
-                                                        : b.service.name_en
-                                                    : 'Service'}
+                            <ul className="flex flex-col">
+                                {recent_bookings.map((b, index) => (
+                                    <li key={b.id} className="flex flex-col">
+                                        {index > 0 && <Separator />}
+                                        <div className="flex flex-wrap items-center justify-between gap-4 px-6 py-4 text-base">
+                                            <div className="flex min-w-0 flex-col gap-0.5">
+                                                <span className="font-semibold">
+                                                    {b.service
+                                                        ? lang === 'hi'
+                                                            ? b.service.name_hi
+                                                            : b.service.name_en
+                                                        : 'Service'}
+                                                </span>
+                                                <span className="text-sm text-muted-foreground">
+                                                    <span className="font-mono">{b.booking_code}</span>,{' '}
+                                                    {b.farmer?.name ?? 'Farmer'}
+                                                    {b.field ? `, ${b.field.name}` : ''}, {b.preferred_date}
+                                                </span>
                                             </div>
-                                            <div className="text-xs text-muted-foreground">
-                                                {b.farmer?.name ?? 'Farmer'}
-                                                {b.field ? ` · ${b.field.name}` : ''} · {b.preferred_date}
+                                            <div className="flex flex-col items-end gap-0.5">
+                                                <span className="font-semibold tabular-nums">
+                                                    {formatInr(b.quoted_rate_paise)}
+                                                </span>
+                                                <StatusMark tone={statusTone(b.status)} className="text-sm">
+                                                    {b.status}, {b.priority_score} pts
+                                                </StatusMark>
                                             </div>
                                         </div>
-                                        <div className="text-right">
-                                            <div className="font-medium tabular-nums">
-                                                {formatInr(b.quoted_rate_paise)}
-                                            </div>
-                                            <div className="text-xs text-muted-foreground">
-                                                {b.status} · {b.priority_score} pts
-                                            </div>
-                                        </div>
-                                    </div>
+                                    </li>
                                 ))}
-                            </div>
+                            </ul>
                         )}
                     </CardContent>
                 </Card>
