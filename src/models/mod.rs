@@ -3,6 +3,7 @@ mod farmer;
 mod fleet;
 mod operations;
 mod phase3;
+mod phase4;
 mod user;
 
 pub use booking::{Assignment, AuditLog, Booking, ScoreBreakdown, compute_priority_score};
@@ -15,4 +16,5 @@ pub use operations::{
     build_upi_uri,
 };
 pub use phase3::{FinancialEntry, IntakeItem, VoiceSession};
+pub use phase4::{MaintenanceTicket, SparePart, ToolLoan, polygon_area_sq_m};
 pub use user::{User, UserFactory, UserRole};

@@ -1,7 +1,9 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::prelude::*;
 
-use crate::http::handlers::{auth, baarish, billing, bookings, farmers, home, jobs, owner_dashboard, schedule, voice};
+use crate::http::handlers::{
+    auth, baarish, billing, bookings, farmers, gps, home, jobs, maintenance, owner_dashboard, schedule, tools, voice,
+};
 
 pub fn routes(route: &mut Router) {
     route.get("/", async || Redirect::to("/home"));
@@ -73,6 +75,19 @@ pub fn routes(route: &mut Router) {
         route.get("/dashboard", owner_dashboard::index);
         route.post("/dashboard/entries", owner_dashboard::store_entry);
         route.get("/dashboard/export.csv", owner_dashboard::export_csv);
+
+        // Phase 4: GPS Walk-the-Field, Small Tools, Maintenance & 1-Tap Breakdown
+        route.get("/gps", gps::index);
+        route.post("/gps/save-field", gps::save_field);
+
+        route.get("/tools", tools::index);
+        route.post("/tools/checkout", tools::checkout);
+        route.post("/tools/{tool_loan}/checkin", tools::checkin);
+
+        route.get("/maintenance", maintenance::index);
+        route.post("/maintenance/breakdown", maintenance::report_breakdown);
+        route.post("/maintenance/{maintenance_ticket}/repair", maintenance::mark_repaired);
+        route.post("/maintenance/parts", maintenance::store_part);
     });
 
     route.fallback(async || laravel::abort(404));

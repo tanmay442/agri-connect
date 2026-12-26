@@ -1,4 +1,8 @@
+use std::sync::atomic::{AtomicI64, Ordering};
+
 use laravel::inertia::{self, Page, props};
+
+static TELEGRAM_OFFSET: AtomicI64 = AtomicI64::new(0);
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str;
@@ -362,7 +366,10 @@ pub async fn resolve_intake(
     Ok(redirect!(index))
 }
 
-/// Optional live Telegram Bot long-polling tick when TELEGRAM_BOT_TOKEN is configured.
+/// Live Telegram Bot (`t.me/destr1bot`) long-polling handler:
+/// - `/start`: replies in Hindi with a native `request_contact: true` Share-Contact button
+/// - `message.contact`: links `telegram_chat_id` to the matching `Farmer` by phone
+/// - `message.text`: runs through the exact same 5-blank `process_voice_turn` assistant and replies via `sendMessage`
 pub async fn poll_telegram_once(Authenticated(user): Authenticated<User>) -> laravel::Result<Redirect> {
     if !user.role.is_staff() {
         return Err(laravel::abort(403));
@@ -382,30 +389,149 @@ pub async fn poll_telegram_once(Authenticated(user): Authenticated<User>) -> lar
     }
 
     let Ok(client) = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(10))
+        .timeout(std::time::Duration::from_secs(12))
         .build()
     else {
         let _ = inertia::flash("toast", "Could not initialize HTTP client for Telegram polling.");
         return Ok(redirect!(index));
     };
-    let url = format!("https://api.telegram.org/bot{token}/getUpdates?limit=10&timeout=1");
-    let count = match client.get(url).send().await {
+
+    let offset = TELEGRAM_OFFSET.load(Ordering::Relaxed);
+    let url = format!("https://api.telegram.org/bot{token}/getUpdates?limit=10&timeout=1&offset={offset}");
+    let updates = match client.get(&url).send().await {
         Ok(resp) => resp
             .json::<serde_json::Value>()
             .await
             .ok()
-            .and_then(|d| d["result"].as_array().map(|a| a.len()))
-            .unwrap_or(0),
+            .and_then(|d| d["result"].as_array().cloned())
+            .unwrap_or_default(),
         Err(_) => {
             let _ = inertia::flash("toast", "Telegram API unreachable right now; try again shortly.");
             return Ok(redirect!(index));
         }
     };
 
-    let _ = inertia::flash(
-        "toast",
-        format!("Telegram long-poll checked: {count} update(s) received."),
-    );
+    let send_url = format!("https://api.telegram.org/bot{token}/sendMessage");
+    let mut processed = 0usize;
+
+    for upd in updates {
+        if let Some(uid) = upd["update_id"].as_i64() {
+            TELEGRAM_OFFSET.store(uid + 1, Ordering::Relaxed);
+        }
+        let msg = &upd["message"];
+        let Some(chat_id) = msg["chat"]["id"].as_i64() else {
+            continue;
+        };
+        let sender_name = msg["from"]["first_name"].as_str().unwrap_or("Kisan");
+
+        if let Some(phone_raw) = msg["contact"]["phone_number"].as_str() {
+            let phone = normalize_phone(phone_raw);
+            let reply = if let Some(mut farmer) =
+                Farmer::first_where(Farmer::phone.eq(&phone) & Farmer::deleted_at.is_null()).await?
+            {
+                update!(farmer {
+                    telegram_chat_id: Some(chat_id),
+                })
+                .await?;
+                create!(IntakeItem {
+                    ulid: str::ulid(),
+                    channel: "telegram",
+                    farmer_id: Some(farmer.id),
+                    phone: Some(&phone),
+                    sender_name: Some(sender_name),
+                    telegram_chat_id: Some(chat_id),
+                    summary: &format!("Telegram linked to {} ({phone})", farmer.name),
+                    status: "callback_done",
+                    handled_by_user_id: Some(user.id),
+                })
+                .await?;
+                format!(
+                    "नमस्ते {} जी! आपका Telegram धरती कृषि किराया से जुड़ गया है। अब आप सीधे बोलकर या लिखकर ट्रैक्टर, सीड ड्रिल या हार्वेस्टर बुक कर सकते हैं।",
+                    farmer.name
+                )
+            } else {
+                format!("नंबर {phone} अभी दर्ज नहीं है। कृपया पहले OTP से जुड़ें या प्रबंधक को कॉल करें।")
+            };
+            let _ = client
+                .post(&send_url)
+                .json(&json!({ "chat_id": chat_id, "text": reply }))
+                .send()
+                .await;
+            processed += 1;
+            continue;
+        }
+
+        if let Some(text) = msg["text"].as_str() {
+            if text.trim().starts_with("/start") {
+                let welcome = "नमस्ते! धरती कृषि किराया (इंदौर) में आपका स्वागत है। अपना किसान खाता जोड़ने के लिए नीचे 'अपना नंबर साझा करें' बटन दबाएँ, या सीधे मशीन बुकिंग का संदेश भेजें।";
+                let _ = client
+                    .post(&send_url)
+                    .json(&json!({
+                        "chat_id": chat_id,
+                        "text": welcome,
+                        "reply_markup": {
+                            "keyboard": [[{ "text": "अपना नंबर साझा करें (Share Contact)", "request_contact": true }]],
+                            "resize_keyboard": true,
+                            "one_time_keyboard": true
+                        }
+                    }))
+                    .send()
+                    .await;
+                processed += 1;
+                continue;
+            }
+
+            let farmer =
+                Farmer::first_where(Farmer::telegram_chat_id.eq(Some(chat_id)) & Farmer::deleted_at.is_null()).await?;
+
+            let mut sess = match VoiceSession::query()
+                .filter(VoiceSession::external_chat_id.eq(Some(chat_id)) & VoiceSession::status.eq("active"))
+                .order_by(VoiceSession::created_at.desc())
+                .first()
+                .await?
+            {
+                Some(existing) => existing,
+                None => {
+                    create!(VoiceSession {
+                        ulid: str::ulid(),
+                        user_id: Some(user.id),
+                        farmer_id: farmer.as_ref().map(|f| f.id),
+                        channel: "telegram",
+                        external_chat_id: Some(chat_id),
+                        transcript_json: json!([]),
+                    })
+                    .await?
+                }
+            };
+
+            let (reply_hi, _reply_en, booked_code) = process_voice_turn(&user, &mut sess, text).await?;
+            let _ = client
+                .post(&send_url)
+                .json(&json!({ "chat_id": chat_id, "text": reply_hi }))
+                .send()
+                .await;
+
+            create!(IntakeItem {
+                ulid: str::ulid(),
+                channel: "telegram",
+                farmer_id: farmer.as_ref().map(|f| f.id),
+                phone: farmer.as_ref().map(|f| f.phone.as_str()),
+                sender_name: Some(sender_name),
+                telegram_chat_id: Some(chat_id),
+                summary: &if let Some(ref code) = booked_code {
+                    format!("Telegram booked {code}: {text}")
+                } else {
+                    format!("Telegram ({sender_name}): {text}")
+                },
+                transcript: Some(&format!("Farmer: {text}\nBot: {reply_hi}")),
+                status: if booked_code.is_some() { "booked" } else { "open" },
+            })
+            .await?;
+            processed += 1;
+        }
+    }
+
+    let _ = inertia::flash("toast", format!("t.me/destr1bot से {processed} नया संदेश प्रोसेस हुआ।"));
     Ok(redirect!(index))
 }
 
