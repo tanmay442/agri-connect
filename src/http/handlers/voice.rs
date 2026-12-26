@@ -8,11 +8,30 @@ use laravel::str;
 use serde_json::json;
 
 use crate::actions::dharti;
-use crate::ai::agents::voice_agent::{DhartiVoiceAgent, clean_spoken_reply};
+use crate::ai::agents::voice_agent::{
+    DhartiVoiceAgent, clean_spoken_reply, execute_live_tool, live_function_declarations,
+};
 use crate::ai::speech::{GeminiSpeechProvider, active_speech_provider};
 use crate::models::{Booking, Farmer, Field, IntakeItem, RentalService, User, UserRole, VoiceSession};
 
 static TELEGRAM_OFFSET: AtomicI64 = AtomicI64::new(0);
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct LiveTokenInput {
+    pub farmer_id: Option<u64>,
+    pub lang: Option<String>,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct LiveToolInput {
+    pub session_id: u64,
+    pub farmer_id: Option<u64>,
+    #[validate(required, max_length(80))]
+    pub name: String,
+    pub args: Option<serde_json::Value>,
+}
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -114,6 +133,201 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
             telegram_configured,
         },
     ))
+}
+
+/// Mint a single-use Gemini Live API ephemeral token (`auth_tokens/...`) so the browser connects
+/// directly to `models/gemini-3.8-live` over WebSocket without exposing `GEMINI_API_KEY`.
+pub async fn live_token(
+    Authenticated(user): Authenticated<User>,
+    Valid(input): Valid<LiveTokenInput>,
+) -> laravel::Result<Response> {
+    let api_key = std::env::var("GEMINI_API_KEY").unwrap_or_default();
+    if api_key.trim().is_empty() {
+        return Ok((
+            laravel::http::StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({
+                "ok": false,
+                "error": "GEMINI_API_KEY is not configured on the server."
+            })),
+        )
+            .into_response());
+    }
+
+    let farmer_id = if user.role == UserRole::Farmer {
+        Farmer::first_where(Farmer::user_id.eq(user.id) & Farmer::deleted_at.is_null())
+            .await?
+            .map(|f| f.id)
+    } else if let Some(fid) = input.farmer_id {
+        Some(fid)
+    } else {
+        Farmer::first_where(Farmer::deleted_at.is_null())
+            .await?
+            .map(|f| f.id)
+    };
+
+    // Close any previous live sessions and create a fresh session with confirm_count = 0.
+    let prior = VoiceSession::query()
+        .filter(VoiceSession::user_id.eq(user.id) & VoiceSession::status.eq("active"))
+        .get()
+        .await?;
+    for mut s in prior {
+        update!(s { status: "closed" }).await?;
+    }
+
+    let sess = create!(VoiceSession {
+        ulid: str::ulid(),
+        user_id: Some(user.id),
+        farmer_id,
+        channel: "gemini_live",
+        transcript_json: json!([]),
+    })
+    .await?;
+
+    let now = laravel::time::Timestamp::now();
+    let expire_time = (now + std::time::Duration::from_secs(15 * 60)).to_string();
+    let new_session_expire_time = (now + std::time::Duration::from_secs(2 * 60)).to_string();
+
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(12))
+        .build()
+        .map_err(|e| laravel::Error::msg(format!("HTTP client error: {e}")))?;
+
+    let token_res = client
+        .post(format!(
+            "https://generativelanguage.googleapis.com/v1alpha/auth_tokens?key={}",
+            api_key.trim()
+        ))
+        .json(&json!({
+            "uses": 1,
+            "expireTime": expire_time,
+            "newSessionExpireTime": new_session_expire_time,
+        }))
+        .send()
+        .await;
+
+    let token_name = match token_res {
+        Ok(resp) if resp.status().is_success() => {
+            let body: serde_json::Value = resp.json().await.unwrap_or_default();
+            body.get("name").and_then(|v| v.as_str()).map(str::to_string)
+        }
+        Ok(resp) => {
+            let status = resp.status();
+            let err_txt = resp.text().await.unwrap_or_default();
+            tracing::warn!(%status, %err_txt, "Gemini ephemeral token mint failed");
+            None
+        }
+        Err(err) => {
+            tracing::warn!(error = %err, "Gemini ephemeral token request failed");
+            None
+        }
+    };
+
+    let Some(token) = token_name else {
+        return Ok((
+            laravel::http::StatusCode::BAD_GATEWAY,
+            Json(json!({
+                "ok": false,
+                "error": "Could not mint Gemini Live session token. Try again."
+            })),
+        )
+            .into_response());
+    };
+
+    let model = std::env::var("GEMINI_LIVE_MODEL")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .unwrap_or_else(|| "models/gemini-3.8-live".to_string());
+
+    let preferred_lang = input.lang.as_deref().unwrap_or("en");
+    let today_iso = laravel::time::today().to_string();
+    let agent = DhartiVoiceAgent::new(user.id, sess.id, farmer_id, preferred_lang, today_iso, "");
+
+    Ok(Json(json!({
+        "ok": true,
+        "token": token,
+        "ws_url": "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained",
+        "model": model,
+        "session_id": sess.id,
+        "farmer_id": farmer_id,
+        "system_instruction": agent.instructions(),
+        "tools": live_function_declarations(),
+    }))
+    .into_response())
+}
+
+/// Execute a tool call requested by Gemini 3.8 Live over WebSocket, enforcing all Postgres rules
+/// and the mandatory 2x "confirm kare" guard on the server.
+pub async fn live_tool(
+    Authenticated(user): Authenticated<User>,
+    Valid(input): Valid<LiveToolInput>,
+) -> laravel::Result<Response> {
+    let Some(sess) = VoiceSession::find(input.session_id).await? else {
+        return Err(laravel::abort(404));
+    };
+    if user.role == UserRole::Farmer && sess.user_id != Some(user.id) {
+        return Err(laravel::abort(403));
+    }
+
+    let farmer_id = sess.farmer_id.or(input.farmer_id);
+    let args = input.args.unwrap_or_else(|| json!({}));
+    let farmer_phrase = args
+        .get("farmer_phrase")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+
+    // Prevent the model from double-calling record_booking_confirmation within the same spoken turn.
+    if input.name == "record_booking_confirmation" && sess.confirm_count >= 1 {
+        let elapsed = laravel::time::Timestamp::now().duration_since(sess.updated_at);
+        if elapsed.as_millis() < 1500 {
+            return Ok(Json(json!({
+                "ok": true,
+                "result": {
+                    "ok": false,
+                    "error": "Wait for the farmer to actually speak 'confirm kare' a second time before calling record_booking_confirmation again."
+                },
+                "confirm_count": sess.confirm_count,
+                "awaiting_confirm": sess.awaiting_confirm,
+                "booked_code": serde_json::Value::Null,
+                "tool_events": [],
+            }))
+            .into_response());
+        }
+    }
+
+    let agent = DhartiVoiceAgent::new(
+        user.id,
+        sess.id,
+        farmer_id,
+        "en",
+        laravel::time::today().to_string(),
+        farmer_phrase,
+    );
+
+    let result = execute_live_tool(&agent, &input.name, &args).await?;
+    let refreshed = VoiceSession::find(sess.id).await?.unwrap_or(sess);
+    let service_name = if let Some(ref slug) = refreshed.service_slug {
+        RentalService::first_where(RentalService::slug.eq(slug))
+            .await?
+            .map(|s| s.name_en)
+    } else {
+        None
+    };
+
+    Ok(Json(json!({
+        "ok": true,
+        "result": result,
+        "tool_events": agent.take_tool_events(),
+        "booked_code": agent.take_booked_code(),
+        "confirm_count": refreshed.confirm_count,
+        "awaiting_confirm": refreshed.awaiting_confirm,
+        "draft": {
+            "service_name": service_name,
+            "preferred_date": refreshed.preferred_date.map(|d| d.to_string()),
+            "crop": refreshed.crop,
+        }
+    }))
+    .into_response())
 }
 
 pub async fn turn(

@@ -596,3 +596,129 @@ pub fn clean_spoken_reply(raw: &str) -> String {
         cleaned
     }
 }
+
+/// Gemini Live API `functionDeclarations` schema for native audio tool calling.
+pub fn live_function_declarations() -> Value {
+    json!([
+        {
+            "name": "get_farmer_profile_and_fields",
+            "description": "Look up the logged-in farmer's name, village, saved fields (with bigha/acres), and unpaid Khata dues.",
+            "parameters": { "type": "OBJECT", "properties": {} }
+        },
+        {
+            "name": "list_services_and_rates",
+            "description": "List all active farm machines and their live 0% GST rental rates.",
+            "parameters": { "type": "OBJECT", "properties": {} }
+        },
+        {
+            "name": "check_booking_status_and_queue",
+            "description": "Check the farmer's recent bookings, live status, and fair-queue priority points.",
+            "parameters": { "type": "OBJECT", "properties": {} }
+        },
+        {
+            "name": "stage_booking_draft",
+            "description": "Stage a booking draft once machine, date, and crop are known. Resets confirmation count to 0 so the farmer must say 'confirm kare' twice.",
+            "parameters": {
+                "type": "OBJECT",
+                "properties": {
+                    "service_slug": {
+                        "type": "STRING",
+                        "description": "Machine slug from list_services_and_rates, e.g. tractor_rotavator, seed_drill, combine_harvester, straw_reaper, sprayer, water_pump."
+                    },
+                    "field_id": {
+                        "type": "INTEGER",
+                        "description": "Optional saved field_id from get_farmer_profile_and_fields."
+                    },
+                    "preferred_date": {
+                        "type": "STRING",
+                        "description": "Preferred date in YYYY-MM-DD format."
+                    },
+                    "crop": {
+                        "type": "STRING",
+                        "description": "Crop name such as Soybean, Wheat, Gram, or Onion."
+                    }
+                },
+                "required": ["service_slug", "preferred_date", "crop"]
+            }
+        },
+        {
+            "name": "record_booking_confirmation",
+            "description": "Record ONE verbal 'confirm kare' confirmation from the farmer for the staged booking draft. Call ONCE after the farmer's 1st 'confirm kare', wait for them to say 'confirm kare' a 2nd time, then call again.",
+            "parameters": {
+                "type": "OBJECT",
+                "properties": {
+                    "farmer_phrase": {
+                        "type": "STRING",
+                        "description": "The farmer's exact confirmation words (e.g. 'confirm kare')."
+                    }
+                },
+                "required": ["farmer_phrase"]
+            }
+        },
+        {
+            "name": "create_booking",
+            "description": "Finalize and create the booking in the database. Strictly requires 2 prior calls to record_booking_confirmation (confirm_count == 2).",
+            "parameters": { "type": "OBJECT", "properties": {} }
+        },
+        {
+            "name": "request_manager_callback",
+            "description": "Queue a human manager callback if the farmer asks to speak to a person.",
+            "parameters": {
+                "type": "OBJECT",
+                "properties": {
+                    "reason": {
+                        "type": "STRING",
+                        "description": "Brief reason for the callback."
+                    }
+                },
+                "required": ["reason"]
+            }
+        }
+    ])
+}
+
+/// Dispatch a Gemini Live `toolCall` directly through the same Rust tool functions and server-side 2x confirm guard.
+pub async fn execute_live_tool(agent: &DhartiVoiceAgent, name: &str, args: &Value) -> laravel::Result<Value> {
+    match name {
+        "get_farmer_profile_and_fields" => get_farmer_profile_and_fields(agent).await,
+        "list_services_and_rates" => list_services_and_rates(agent).await,
+        "check_booking_status_and_queue" => check_booking_status_and_queue(agent).await,
+        "stage_booking_draft" => {
+            let service_slug = args
+                .get("service_slug")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            let field_id = args.get("field_id").and_then(Value::as_u64);
+            let preferred_date = args
+                .get("preferred_date")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            let crop = args
+                .get("crop")
+                .and_then(Value::as_str)
+                .unwrap_or("Soybean")
+                .to_string();
+            stage_booking_draft(agent, service_slug, field_id, preferred_date, crop).await
+        }
+        "record_booking_confirmation" => {
+            let phrase = args
+                .get("farmer_phrase")
+                .and_then(Value::as_str)
+                .unwrap_or("confirm kare")
+                .to_string();
+            record_booking_confirmation(agent, phrase).await
+        }
+        "create_booking" => create_booking(agent).await,
+        "request_manager_callback" => {
+            let reason = args
+                .get("reason")
+                .and_then(Value::as_str)
+                .unwrap_or("Farmer requested manager callback")
+                .to_string();
+            request_manager_callback(agent, reason).await
+        }
+        other => Ok(json!({ "ok": false, "error": format!("Unknown tool: {other}") })),
+    }
+}

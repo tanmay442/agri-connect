@@ -59,8 +59,10 @@ pub fn routes(route: &mut Router) {
         route.post("/baarish/{baarish_plan}/approve", baarish::approve);
         route.post("/baarish/{baarish_plan}/reject", baarish::reject);
 
-        // Phase 3: Voice Assistant (Web Mic + Gemini swappable) & Unified Telegram/Missed-Call Inbox
+        // Phase 3: Gemini Live Native Audio Voice Agent & Unified Telegram/Missed-Call Inbox
         route.get("/voice", voice::index);
+        route.post("/voice/live-token", voice::live_token);
+        route.post("/voice/live-tool", voice::live_tool);
         route.post("/voice/turn", voice::turn);
         route.post("/voice/reset", voice::reset);
         route.post("/intake/missed-call", voice::simulate_missed_call);
