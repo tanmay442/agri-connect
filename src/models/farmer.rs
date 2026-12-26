@@ -12,6 +12,7 @@ pub fn area_to_sq_m(value: f64, unit: &str, bigha_sq_ft: i32) -> f64 {
     match unit {
         "acre" => value * SQ_M_PER_ACRE,
         "hectare" => value * SQ_M_PER_HECTARE,
+        "sq_m" => value,
         "sq_km" => value * SQ_M_PER_SQ_KM,
         _ => value * (bigha_sq_ft as f64 * SQ_M_PER_SQ_FT),
     }

@@ -28,7 +28,7 @@ pub struct StoreFieldInput {
     pub name: String,
     pub crop: Option<String>,
     pub area_value: f64,
-    #[validate(required, one_of(["bigha", "acre", "hectare", "sq_km"]))]
+    #[validate(required, one_of(["bigha", "acre", "hectare", "sq_m", "sq_km"]))]
     pub area_unit: String,
     pub lat: Option<f64>,
     pub lng: Option<f64>,
