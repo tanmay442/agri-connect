@@ -23,6 +23,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
+import { DhartiLogo } from '@/components/DhartiLogo';
 import { ServiceLineArt } from '@/components/ServiceLineArt';
 import { cn } from '@/lib/utils';
 import {
@@ -290,7 +291,7 @@ export default function Login({ villages }: Props) {
             <header className="bg-teal text-background border-b border-sidebar-border">
                 <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
                     <div className="flex items-center gap-3">
-                        <Tractor className="size-6 text-mustard" />
+                        <DhartiLogo variant="on-dark" className="size-9 shrink-0" />
                         <div>
                             <div className="text-base font-bold tracking-tight">
                                 {lang === 'hi' ? 'धरती कृषि किराया' : 'Dharti Agri Rentals'}

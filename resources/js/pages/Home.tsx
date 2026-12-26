@@ -230,7 +230,7 @@ export default function Home({
                                 </div>
                             </CardHeader>
                             <CardContent className="space-y-4">
-                                <div className="grid grid-cols-4 gap-2">
+                                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-2">
                                     {PROGRESS_STEPS.map((st, idx) => {
                                         const reached = idx <= currentStep;
                                         return (
@@ -241,8 +241,8 @@ export default function Home({
                                                         reached ? 'bg-leaf' : 'bg-sage/40',
                                                     )}
                                                 />
-                                                <div className="flex items-center gap-1 text-sm">
-                                                    {reached && <Check className="size-4 text-leaf shrink-0" />}
+                                                <div className="flex items-center gap-1 text-base sm:text-sm">
+                                                    {reached && <Check className="size-4 shrink-0 text-leaf" />}
                                                     <span
                                                         className={
                                                             reached
@@ -296,15 +296,15 @@ export default function Home({
                         <h2 className="text-base font-bold text-foreground">
                             {lang === 'hi' ? 'उपलब्ध मशीनें व किराया' : 'Available Machines & Rates'}
                         </h2>
-                        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
                             {services.map((svc) => (
                                 <Link
                                     key={svc.id}
                                     href="/bookings"
-                                    className="rounded-xl border-2 border-sage bg-card p-4 transition-colors hover:border-teal"
+                                    className="min-w-0 rounded-xl border-2 border-sage bg-card p-3.5 transition-colors hover:border-teal sm:p-4"
                                 >
-                                    <ServiceLineArt slug={svc.slug} className="h-20 w-28" />
-                                    <div className="mt-3 text-base font-bold text-foreground">
+                                    <ServiceLineArt slug={svc.slug} className="h-20 w-full max-w-28" />
+                                    <div className="mt-3 break-words text-base font-bold text-foreground">
                                         {lang === 'hi' ? svc.name_hi : svc.name_en}
                                     </div>
                                     <div className="mt-1 text-base font-semibold text-leaf tabular-nums">
@@ -461,23 +461,35 @@ export default function Home({
                 <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
                     {/* Waiting Queue Preview */}
                     <Card className="lg:col-span-7">
-                        <CardHeader className="flex flex-row items-center justify-between">
-                            <div>
+                        <CardHeader className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="min-w-0">
                                 <CardTitle className="text-lg font-bold text-foreground">
-                                    {lang === 'hi' ? 'प्राथमिकता कतार (शीर्ष अनुरोध)' : 'Top Priority Queue Requests'}
+                                    {user?.role === 'sarpanch'
+                                        ? lang === 'hi'
+                                            ? 'मेरे गाँव की बुकिंग'
+                                            : 'My Village Bookings'
+                                        : lang === 'hi'
+                                          ? 'प्राथमिकता कतार (शीर्ष अनुरोध)'
+                                          : 'Top Priority Queue Requests'}
                                 </CardTitle>
                                 <CardDescription className="text-sm text-muted-foreground">
-                                    {lang === 'hi'
-                                        ? 'अंक के आधार पर क्रमबद्ध — शेड्यूल पेज से मशीन आवंटित करें'
-                                        : 'Ordered by fair priority score — assign machines from Schedule'}
+                                    {user?.role === 'sarpanch'
+                                        ? lang === 'hi'
+                                            ? 'आपके गाँव के परिवारों के सक्रिय मशीन अनुरोध'
+                                            : 'Active machine requests from families in your village'
+                                        : lang === 'hi'
+                                          ? 'अंक के आधार पर क्रमबद्ध — शेड्यूल पेज से मशीन आवंटित करें'
+                                          : 'Ordered by fair priority score — assign machines from Schedule'}
                                 </CardDescription>
                             </div>
-                            <Link
-                                href="/schedule"
-                                className="inline-flex min-h-11 shrink-0 items-center text-base font-semibold text-leaf underline"
-                            >
-                                {lang === 'hi' ? 'सभी देखें' : 'View all'}
-                            </Link>
+                            {user?.role !== 'sarpanch' && (
+                                <Link
+                                    href="/schedule"
+                                    className="inline-flex min-h-12 shrink-0 items-center text-base font-semibold text-leaf underline"
+                                >
+                                    {lang === 'hi' ? 'सभी देखें' : 'View all'}
+                                </Link>
+                            )}
                         </CardHeader>
                         <CardContent>
                             {waiting_bookings.length === 0 ? (
@@ -544,11 +556,11 @@ export default function Home({
                                     <div className="divide-y divide-sage/50">
                                         {active_assignments.map((a) => (
                                             <div key={a.id} className="py-3 text-base">
-                                                <div className="flex items-center justify-between">
-                                                    <span className="font-semibold text-foreground">
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <span className="min-w-0 font-semibold text-foreground">
                                                         {a.machine?.code} — {a.machine?.name}
                                                     </span>
-                                                    <span className="text-sm font-medium text-leaf">
+                                                    <span className="shrink-0 text-sm font-medium text-leaf">
                                                         {statusLabel(a.status, lang)}
                                                     </span>
                                                 </div>

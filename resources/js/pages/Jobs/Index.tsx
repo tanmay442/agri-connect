@@ -2,6 +2,7 @@ import { router, usePage } from '@inertiajs/react';
 import { AlertTriangle, CheckCircle2, CloudOff, Fuel, Play, RefreshCw, Wrench } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useEffect, useState } from 'react';
+import { StatusMark } from '@/components/StatusMark';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -196,14 +197,14 @@ export default function JobsIndex({ assignments, jobs, machines, recent_fuel }: 
                     <AlertTitle className="text-foreground font-bold">
                         {offlineQueue.length} offline job start(s) waiting to sync
                     </AlertTitle>
-                    <AlertDescription className="mt-2 flex items-center justify-between gap-4">
-                        <span className="text-sm text-muted-foreground">
+                    <AlertDescription className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <span className="text-base text-muted-foreground">
                             Idempotent sync IDs ensure no duplicate jobs are created when network returns.
                         </span>
                         <Button
                             type="button"
                             onClick={handleSyncOffline}
-                            className="min-h-11 bg-mustard text-foreground font-bold hover:bg-mustard/85"
+                            className="min-h-12 w-full bg-mustard text-base font-bold text-foreground hover:bg-mustard/85 sm:w-auto"
                         >
                             <RefreshCw className="size-4" />
                             <span>Sync Now</span>
@@ -290,171 +291,327 @@ export default function JobsIndex({ assignments, jobs, machines, recent_fuel }: 
                                 </CardTitle>
                             </CardHeader>
                             <CardContent className="p-0">
-                                <Table className="w-full table-fixed">
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead className="w-[18%] pl-6">Booking / Machine</TableHead>
-                                            <TableHead className="w-[16%]">Hour Meter</TableHead>
-                                            <TableHead className="w-[18%]">Confirmed Area</TableHead>
-                                            <TableHead className="w-[14%]">Status</TableHead>
-                                            <TableHead className="w-[34%] pr-6">Finish & Bill</TableHead>
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                        {jobs.length === 0 ? (
-                                            <TableRow>
-                                                <TableCell
-                                                    colSpan={5}
-                                                    className="py-10 text-center text-base text-muted-foreground"
-                                                >
-                                                    No field jobs started yet.
-                                                </TableCell>
-                                            </TableRow>
-                                        ) : (
-                                            jobs.map((job) => (
-                                                <TableRow key={job.id}>
-                                                    <TableCell className="pl-6 align-top">
-                                                        <div className="font-mono text-sm font-bold text-foreground">
+                                <div className="divide-y divide-sage/60 md:hidden">
+                                    {jobs.length === 0 ? (
+                                        <div className="px-4 py-10 text-center text-base text-muted-foreground">
+                                            No field jobs started yet.
+                                        </div>
+                                    ) : (
+                                        jobs.map((job) => (
+                                            <div key={job.id} className="space-y-3 p-4 text-base">
+                                                <div className="flex items-start justify-between gap-3">
+                                                    <div className="min-w-0">
+                                                        <div className="font-mono text-base font-bold text-foreground">
                                                             {job.booking?.booking_code ?? `#${job.booking_id}`}
                                                         </div>
-                                                        <div className="text-sm text-muted-foreground">
+                                                        <div className="text-base text-muted-foreground">
                                                             {job.machine?.code} · {job.operator?.name ?? 'Operator'}
                                                         </div>
-                                                    </TableCell>
-                                                    <TableCell className="align-top text-sm tabular-nums">
+                                                    </div>
+                                                    <StatusMark
+                                                        tone={job.status === 'completed' ? 'done' : 'pending'}
+                                                        className="shrink-0"
+                                                    >
+                                                        {job.status === 'completed' ? 'Done' : 'Working'}
+                                                    </StatusMark>
+                                                </div>
+
+                                                <div className="grid grid-cols-2 gap-3 rounded-md bg-background p-3 text-base tabular-nums">
+                                                    <div>
+                                                        <div className="text-sm text-muted-foreground">Hour Meter</div>
                                                         <div>Start: {job.start_hour_meter?.toFixed(1) ?? '—'} h</div>
                                                         <div>End: {job.end_hour_meter?.toFixed(1) ?? '—'} h</div>
-                                                    </TableCell>
-                                                    <TableCell className="align-top text-sm tabular-nums">
+                                                    </div>
+                                                    <div>
+                                                        <div className="text-sm text-muted-foreground">Area</div>
                                                         <div>
                                                             {job.confirmed_acres
-                                                                ? `${job.confirmed_acres.toFixed(2)} acres`
+                                                                ? `${job.confirmed_acres.toFixed(2)} ac`
                                                                 : job.estimated_acres
                                                                   ? `Est. ${job.estimated_acres.toFixed(2)} ac`
                                                                   : '—'}
                                                         </div>
                                                         {job.waiting_minutes > 0 && (
-                                                            <div className="text-xs text-muted-foreground">
+                                                            <div className="text-sm text-muted-foreground">
                                                                 Wait: {job.waiting_minutes} min
                                                             </div>
                                                         )}
-                                                    </TableCell>
-                                                    <TableCell className="align-top">
-                                                        {job.status === 'completed' ? (
-                                                            <span className="inline-flex items-center gap-1 font-semibold text-leaf">
-                                                                <CheckCircle2 className="size-4" />
-                                                                Done
-                                                            </span>
-                                                        ) : (
-                                                            <span className="font-semibold text-foreground">
-                                                                Working
-                                                            </span>
-                                                        )}
-                                                    </TableCell>
-                                                    <TableCell className="pr-6 align-top">
-                                                        {job.status === 'completed' ? (
-                                                            <span className="text-sm text-muted-foreground">
-                                                                0% GST bill generated in Khata & Billing
-                                                            </span>
-                                                        ) : completingJobId === job.id ? (
-                                                            <div className="space-y-2.5 rounded-lg border border-sage bg-background p-3">
-                                                                <div className="grid grid-cols-2 gap-2">
-                                                                    <Input
-                                                                        type="number"
-                                                                        step="0.1"
-                                                                        placeholder="End hour meter"
-                                                                        value={endMeter}
-                                                                        onChange={(e) => setEndMeter(e.target.value)}
-                                                                        className="bg-white"
-                                                                    />
-                                                                    <Input
-                                                                        type="number"
-                                                                        step="0.05"
-                                                                        placeholder="Confirmed acres"
-                                                                        value={confirmedAcres}
-                                                                        onChange={(e) =>
-                                                                            setConfirmedAcres(e.target.value)
-                                                                        }
-                                                                        className="bg-white"
-                                                                    />
-                                                                </div>
-                                                                <div className="grid grid-cols-2 gap-2">
-                                                                    <Input
-                                                                        type="number"
-                                                                        placeholder="Waiting min"
-                                                                        value={waitingMin}
-                                                                        onChange={(e) => setWaitingMin(e.target.value)}
-                                                                        className="bg-white"
-                                                                    />
-                                                                    <Input
-                                                                        placeholder="Waiting reason"
-                                                                        value={waitingReason}
-                                                                        onChange={(e) =>
-                                                                            setWaitingReason(e.target.value)
-                                                                        }
-                                                                        className="bg-white"
-                                                                    />
-                                                                </div>
-                                                                <div className="flex flex-wrap gap-3 text-xs">
-                                                                    <label className="flex items-center gap-1.5">
-                                                                        <Checkbox
-                                                                            checked={farmerConfirmed}
-                                                                            onCheckedChange={(v) =>
-                                                                                setFarmerConfirmed(Boolean(v))
-                                                                            }
-                                                                        />
-                                                                        <span>Farmer confirmed acres</span>
-                                                                    </label>
-                                                                    <label className="flex items-center gap-1.5">
-                                                                        <Checkbox
-                                                                            checked={operatorConfirmed}
-                                                                            onCheckedChange={(v) =>
-                                                                                setOperatorConfirmed(Boolean(v))
-                                                                            }
-                                                                        />
-                                                                        <span>Operator confirmed</span>
-                                                                    </label>
-                                                                </div>
-                                                                <Textarea
-                                                                    rows={2}
-                                                                    placeholder="Field notes (optional)"
-                                                                    value={operatorNotes}
-                                                                    onChange={(e) => setOperatorNotes(e.target.value)}
-                                                                    className="bg-white"
+                                                    </div>
+                                                </div>
+
+                                                {job.status === 'completed' ? (
+                                                    <div className="text-base text-muted-foreground">
+                                                        0% GST bill generated in Khata & Billing
+                                                    </div>
+                                                ) : completingJobId === job.id ? (
+                                                    <div className="space-y-3 rounded-lg border border-sage bg-background p-3">
+                                                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                                                            <Input
+                                                                type="number"
+                                                                step="0.1"
+                                                                placeholder="End hour meter"
+                                                                value={endMeter}
+                                                                onChange={(e) => setEndMeter(e.target.value)}
+                                                                className="min-h-12 bg-white text-base"
+                                                            />
+                                                            <Input
+                                                                type="number"
+                                                                step="0.05"
+                                                                placeholder="Confirmed acres"
+                                                                value={confirmedAcres}
+                                                                onChange={(e) => setConfirmedAcres(e.target.value)}
+                                                                className="min-h-12 bg-white text-base"
+                                                            />
+                                                        </div>
+                                                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                                                            <Input
+                                                                type="number"
+                                                                placeholder="Waiting min"
+                                                                value={waitingMin}
+                                                                onChange={(e) => setWaitingMin(e.target.value)}
+                                                                className="min-h-12 bg-white text-base"
+                                                            />
+                                                            <Input
+                                                                placeholder="Waiting reason"
+                                                                value={waitingReason}
+                                                                onChange={(e) => setWaitingReason(e.target.value)}
+                                                                className="min-h-12 bg-white text-base"
+                                                            />
+                                                        </div>
+                                                        <div className="flex flex-col gap-2 text-base">
+                                                            <label className="flex min-h-11 items-center gap-2.5">
+                                                                <Checkbox
+                                                                    checked={farmerConfirmed}
+                                                                    onCheckedChange={(v) =>
+                                                                        setFarmerConfirmed(Boolean(v))
+                                                                    }
                                                                 />
-                                                                <div className="flex gap-2">
-                                                                    <Button
-                                                                        type="button"
-                                                                        onClick={() => handleCompleteJob(job.id)}
-                                                                        className="min-h-11 bg-leaf text-white font-semibold hover:bg-leaf/90"
-                                                                    >
-                                                                        Finish & Create Bill
-                                                                    </Button>
-                                                                    <Button
-                                                                        type="button"
-                                                                        variant="outline"
-                                                                        onClick={() => setCompletingJobId(null)}
-                                                                        className="min-h-11 bg-white"
-                                                                    >
-                                                                        Cancel
-                                                                    </Button>
-                                                                </div>
-                                                            </div>
-                                                        ) : (
+                                                                <span>Farmer confirmed acres</span>
+                                                            </label>
+                                                            <label className="flex min-h-11 items-center gap-2.5">
+                                                                <Checkbox
+                                                                    checked={operatorConfirmed}
+                                                                    onCheckedChange={(v) =>
+                                                                        setOperatorConfirmed(Boolean(v))
+                                                                    }
+                                                                />
+                                                                <span>Operator confirmed</span>
+                                                            </label>
+                                                        </div>
+                                                        <Textarea
+                                                            rows={2}
+                                                            placeholder="Field notes (optional)"
+                                                            value={operatorNotes}
+                                                            onChange={(e) => setOperatorNotes(e.target.value)}
+                                                            className="bg-white text-base"
+                                                        />
+                                                        <div className="flex flex-col gap-2">
                                                             <Button
                                                                 type="button"
-                                                                onClick={() => beginComplete(job)}
-                                                                className="min-h-11 bg-mustard text-foreground font-bold hover:bg-mustard/85"
+                                                                onClick={() => handleCompleteJob(job.id)}
+                                                                className="min-h-12 w-full bg-leaf text-base font-bold text-white hover:bg-leaf/90"
                                                             >
-                                                                {lang === 'hi' ? 'काम पूरा करें' : 'Finish Job'}
+                                                                Finish & Create Bill
                                                             </Button>
-                                                        )}
+                                                            <Button
+                                                                type="button"
+                                                                variant="outline"
+                                                                onClick={() => setCompletingJobId(null)}
+                                                                className="min-h-12 w-full bg-white text-base"
+                                                            >
+                                                                Cancel
+                                                            </Button>
+                                                        </div>
+                                                    </div>
+                                                ) : (
+                                                    <Button
+                                                        type="button"
+                                                        onClick={() => beginComplete(job)}
+                                                        className="min-h-12 w-full bg-mustard text-base font-bold text-foreground hover:bg-mustard/85"
+                                                    >
+                                                        {lang === 'hi' ? 'काम पूरा करें' : 'Finish Job'}
+                                                    </Button>
+                                                )}
+                                            </div>
+                                        ))
+                                    )}
+                                </div>
+
+                                <div className="hidden md:block">
+                                    <Table className="w-full table-fixed">
+                                        <TableHeader>
+                                            <TableRow>
+                                                <TableHead className="w-[18%] pl-6">Booking / Machine</TableHead>
+                                                <TableHead className="w-[16%]">Hour Meter</TableHead>
+                                                <TableHead className="w-[18%]">Confirmed Area</TableHead>
+                                                <TableHead className="w-[14%]">Status</TableHead>
+                                                <TableHead className="w-[34%] pr-6">Finish & Bill</TableHead>
+                                            </TableRow>
+                                        </TableHeader>
+                                        <TableBody>
+                                            {jobs.length === 0 ? (
+                                                <TableRow>
+                                                    <TableCell
+                                                        colSpan={5}
+                                                        className="py-10 text-center text-base text-muted-foreground"
+                                                    >
+                                                        No field jobs started yet.
                                                     </TableCell>
                                                 </TableRow>
-                                            ))
-                                        )}
-                                    </TableBody>
-                                </Table>
+                                            ) : (
+                                                jobs.map((job) => (
+                                                    <TableRow key={job.id}>
+                                                        <TableCell className="pl-6 align-top">
+                                                            <div className="font-mono text-sm font-bold text-foreground">
+                                                                {job.booking?.booking_code ?? `#${job.booking_id}`}
+                                                            </div>
+                                                            <div className="text-sm text-muted-foreground">
+                                                                {job.machine?.code} · {job.operator?.name ?? 'Operator'}
+                                                            </div>
+                                                        </TableCell>
+                                                        <TableCell className="align-top text-sm tabular-nums">
+                                                            <div>
+                                                                Start: {job.start_hour_meter?.toFixed(1) ?? '—'} h
+                                                            </div>
+                                                            <div>End: {job.end_hour_meter?.toFixed(1) ?? '—'} h</div>
+                                                        </TableCell>
+                                                        <TableCell className="align-top text-sm tabular-nums">
+                                                            <div>
+                                                                {job.confirmed_acres
+                                                                    ? `${job.confirmed_acres.toFixed(2)} acres`
+                                                                    : job.estimated_acres
+                                                                      ? `Est. ${job.estimated_acres.toFixed(2)} ac`
+                                                                      : '—'}
+                                                            </div>
+                                                            {job.waiting_minutes > 0 && (
+                                                                <div className="text-xs text-muted-foreground">
+                                                                    Wait: {job.waiting_minutes} min
+                                                                </div>
+                                                            )}
+                                                        </TableCell>
+                                                        <TableCell className="align-top">
+                                                            {job.status === 'completed' ? (
+                                                                <span className="inline-flex items-center gap-1 font-semibold text-leaf">
+                                                                    <CheckCircle2 className="size-4" />
+                                                                    Done
+                                                                </span>
+                                                            ) : (
+                                                                <span className="font-semibold text-foreground">
+                                                                    Working
+                                                                </span>
+                                                            )}
+                                                        </TableCell>
+                                                        <TableCell className="pr-6 align-top">
+                                                            {job.status === 'completed' ? (
+                                                                <span className="text-sm text-muted-foreground">
+                                                                    0% GST bill generated in Khata & Billing
+                                                                </span>
+                                                            ) : completingJobId === job.id ? (
+                                                                <div className="space-y-2.5 rounded-lg border border-sage bg-background p-3">
+                                                                    <div className="grid grid-cols-2 gap-2">
+                                                                        <Input
+                                                                            type="number"
+                                                                            step="0.1"
+                                                                            placeholder="End hour meter"
+                                                                            value={endMeter}
+                                                                            onChange={(e) =>
+                                                                                setEndMeter(e.target.value)
+                                                                            }
+                                                                            className="bg-white"
+                                                                        />
+                                                                        <Input
+                                                                            type="number"
+                                                                            step="0.05"
+                                                                            placeholder="Confirmed acres"
+                                                                            value={confirmedAcres}
+                                                                            onChange={(e) =>
+                                                                                setConfirmedAcres(e.target.value)
+                                                                            }
+                                                                            className="bg-white"
+                                                                        />
+                                                                    </div>
+                                                                    <div className="grid grid-cols-2 gap-2">
+                                                                        <Input
+                                                                            type="number"
+                                                                            placeholder="Waiting min"
+                                                                            value={waitingMin}
+                                                                            onChange={(e) =>
+                                                                                setWaitingMin(e.target.value)
+                                                                            }
+                                                                            className="bg-white"
+                                                                        />
+                                                                        <Input
+                                                                            placeholder="Waiting reason"
+                                                                            value={waitingReason}
+                                                                            onChange={(e) =>
+                                                                                setWaitingReason(e.target.value)
+                                                                            }
+                                                                            className="bg-white"
+                                                                        />
+                                                                    </div>
+                                                                    <div className="flex flex-wrap gap-3 text-xs">
+                                                                        <label className="flex items-center gap-1.5">
+                                                                            <Checkbox
+                                                                                checked={farmerConfirmed}
+                                                                                onCheckedChange={(v) =>
+                                                                                    setFarmerConfirmed(Boolean(v))
+                                                                                }
+                                                                            />
+                                                                            <span>Farmer confirmed acres</span>
+                                                                        </label>
+                                                                        <label className="flex items-center gap-1.5">
+                                                                            <Checkbox
+                                                                                checked={operatorConfirmed}
+                                                                                onCheckedChange={(v) =>
+                                                                                    setOperatorConfirmed(Boolean(v))
+                                                                                }
+                                                                            />
+                                                                            <span>Operator confirmed</span>
+                                                                        </label>
+                                                                    </div>
+                                                                    <Textarea
+                                                                        rows={2}
+                                                                        placeholder="Field notes (optional)"
+                                                                        value={operatorNotes}
+                                                                        onChange={(e) =>
+                                                                            setOperatorNotes(e.target.value)
+                                                                        }
+                                                                        className="bg-white"
+                                                                    />
+                                                                    <div className="flex gap-2">
+                                                                        <Button
+                                                                            type="button"
+                                                                            onClick={() => handleCompleteJob(job.id)}
+                                                                            className="min-h-11 bg-leaf text-white font-semibold hover:bg-leaf/90"
+                                                                        >
+                                                                            Finish & Create Bill
+                                                                        </Button>
+                                                                        <Button
+                                                                            type="button"
+                                                                            variant="outline"
+                                                                            onClick={() => setCompletingJobId(null)}
+                                                                            className="min-h-11 bg-white"
+                                                                        >
+                                                                            Cancel
+                                                                        </Button>
+                                                                    </div>
+                                                                </div>
+                                                            ) : (
+                                                                <Button
+                                                                    type="button"
+                                                                    onClick={() => beginComplete(job)}
+                                                                    className="min-h-11 bg-mustard text-foreground font-bold hover:bg-mustard/85"
+                                                                >
+                                                                    {lang === 'hi' ? 'काम पूरा करें' : 'Finish Job'}
+                                                                </Button>
+                                                            )}
+                                                        </TableCell>
+                                                    </TableRow>
+                                                ))
+                                            )}
+                                        </TableBody>
+                                    </Table>
+                                </div>
                             </CardContent>
                         </Card>
                     </div>
@@ -543,52 +700,90 @@ export default function JobsIndex({ assignments, jobs, machines, recent_fuel }: 
                                 <CardTitle className="text-lg font-bold text-foreground">Recent Diesel Fills</CardTitle>
                             </CardHeader>
                             <CardContent className="p-0">
-                                <Table className="w-full table-fixed">
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead className="w-[24%] pl-6">Machine</TableHead>
-                                            <TableHead className="w-[14%]">Litres</TableHead>
-                                            <TableHead className="w-[16%]">Cost</TableHead>
-                                            <TableHead className="w-[46%] pr-6">Check</TableHead>
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                        {recent_fuel.length === 0 ? (
-                                            <TableRow>
-                                                <TableCell
-                                                    colSpan={4}
-                                                    className="py-8 text-center text-base text-muted-foreground"
-                                                >
-                                                    No diesel fills logged yet.
-                                                </TableCell>
-                                            </TableRow>
-                                        ) : (
-                                            recent_fuel.map((log) => (
-                                                <TableRow key={log.id}>
-                                                    <TableCell className="pl-6 font-semibold">
+                                <div className="divide-y divide-sage/60 md:hidden">
+                                    {recent_fuel.length === 0 ? (
+                                        <div className="px-4 py-8 text-center text-base text-muted-foreground">
+                                            No diesel fills logged yet.
+                                        </div>
+                                    ) : (
+                                        recent_fuel.map((log) => (
+                                            <div key={log.id} className="space-y-2 p-4 text-base">
+                                                <div className="flex items-start justify-between gap-3">
+                                                    <div className="min-w-0 font-semibold text-foreground">
                                                         {log.machine?.code} — {log.machine?.name}
-                                                    </TableCell>
-                                                    <TableCell className="tabular-nums">
-                                                        {log.litres.toFixed(1)} L
-                                                    </TableCell>
-                                                    <TableCell className="tabular-nums">
+                                                    </div>
+                                                    <StatusMark
+                                                        tone={log.anomaly_flagged ? 'alert' : 'done'}
+                                                        icon={log.anomaly_flagged ? AlertTriangle : undefined}
+                                                        className="shrink-0"
+                                                    >
+                                                        {log.anomaly_flagged ? 'Flagged' : 'Normal'}
+                                                    </StatusMark>
+                                                </div>
+                                                <div className="flex items-center justify-between gap-3 tabular-nums text-muted-foreground">
+                                                    <span>{log.litres.toFixed(1)} L</span>
+                                                    <span className="font-semibold text-foreground">
                                                         {formatInr(log.cost_paise)}
-                                                    </TableCell>
-                                                    <TableCell className="pr-6 text-sm">
-                                                        {log.anomaly_flagged ? (
-                                                            <span className="inline-flex items-center gap-1.5 font-semibold text-cherry">
-                                                                <AlertTriangle className="size-4 shrink-0" />
-                                                                {log.anomaly_reason}
-                                                            </span>
-                                                        ) : (
-                                                            <span className="text-leaf font-medium">Normal</span>
-                                                        )}
+                                                    </span>
+                                                </div>
+                                                {log.anomaly_flagged && log.anomaly_reason && (
+                                                    <div className="text-base font-medium text-cherry">
+                                                        {log.anomaly_reason}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        ))
+                                    )}
+                                </div>
+
+                                <div className="hidden md:block">
+                                    <Table className="w-full table-fixed">
+                                        <TableHeader>
+                                            <TableRow>
+                                                <TableHead className="w-[24%] pl-6">Machine</TableHead>
+                                                <TableHead className="w-[14%]">Litres</TableHead>
+                                                <TableHead className="w-[16%]">Cost</TableHead>
+                                                <TableHead className="w-[46%] pr-6">Check</TableHead>
+                                            </TableRow>
+                                        </TableHeader>
+                                        <TableBody>
+                                            {recent_fuel.length === 0 ? (
+                                                <TableRow>
+                                                    <TableCell
+                                                        colSpan={4}
+                                                        className="py-8 text-center text-base text-muted-foreground"
+                                                    >
+                                                        No diesel fills logged yet.
                                                     </TableCell>
                                                 </TableRow>
-                                            ))
-                                        )}
-                                    </TableBody>
-                                </Table>
+                                            ) : (
+                                                recent_fuel.map((log) => (
+                                                    <TableRow key={log.id}>
+                                                        <TableCell className="pl-6 font-semibold">
+                                                            {log.machine?.code} — {log.machine?.name}
+                                                        </TableCell>
+                                                        <TableCell className="tabular-nums">
+                                                            {log.litres.toFixed(1)} L
+                                                        </TableCell>
+                                                        <TableCell className="tabular-nums">
+                                                            {formatInr(log.cost_paise)}
+                                                        </TableCell>
+                                                        <TableCell className="pr-6 text-sm">
+                                                            {log.anomaly_flagged ? (
+                                                                <span className="inline-flex items-center gap-1.5 font-semibold text-cherry">
+                                                                    <AlertTriangle className="size-4 shrink-0" />
+                                                                    {log.anomaly_reason}
+                                                                </span>
+                                                            ) : (
+                                                                <span className="text-leaf font-medium">Normal</span>
+                                                            )}
+                                                        </TableCell>
+                                                    </TableRow>
+                                                ))
+                                            )}
+                                        </TableBody>
+                                    </Table>
+                                </div>
                             </CardContent>
                         </Card>
                     </div>

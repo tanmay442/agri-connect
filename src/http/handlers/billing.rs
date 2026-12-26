@@ -36,6 +36,8 @@ pub struct AddAdjustmentInput {
 pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
     dharti::ensure_seed_data().await?;
 
+    let sarpanch_vid = dharti::sarpanch_village_id(&user).await?;
+
     let bills = if user.role == UserRole::Farmer {
         let my_farmer = Farmer::first_where(Farmer::user_id.eq(user.id) & Farmer::deleted_at.is_null()).await?;
         if let Some(f) = my_farmer {
@@ -48,6 +50,24 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         } else {
             Vec::new()
         }
+    } else if let Some(vid) = sarpanch_vid {
+        let village_farmer_ids: Vec<u64> = Farmer::query()
+            .filter(Farmer::village_id.eq(Some(vid)) & Farmer::deleted_at.is_null())
+            .get()
+            .await?
+            .into_iter()
+            .map(|f| f.id)
+            .collect();
+        Bill::query()
+            .filter(Bill::deleted_at.is_null())
+            .with((Bill::farmer, Bill::booking, Bill::adjustments, Bill::payments))
+            .order_by(Bill::created_at.desc())
+            .get()
+            .await?
+            .into_iter()
+            .filter(|b| village_farmer_ids.contains(&b.farmer_id))
+            .take(40)
+            .collect()
     } else {
         Bill::query()
             .filter(Bill::deleted_at.is_null())

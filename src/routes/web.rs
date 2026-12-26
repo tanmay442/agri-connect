@@ -2,7 +2,8 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    auth, baarish, billing, bookings, farmers, gps, home, jobs, maintenance, owner_dashboard, schedule, tools, voice,
+    auth, baarish, billing, bookings, farmers, gps, help, home, jobs, maintenance, owner_dashboard, schedule, tools,
+    voice,
 };
 
 pub fn routes(route: &mut Router) {
@@ -20,6 +21,8 @@ pub fn routes(route: &mut Router) {
     route.middleware(Authenticate).group(|route| {
         route.post("/logout", auth::logout);
         route.get("/home", home::show);
+        route.get("/help", help::show);
+        route.post("/help/callback", help::request_callback);
 
         // Visual booking & Sarpanch group booking
         route.redirect("/book", "/bookings");

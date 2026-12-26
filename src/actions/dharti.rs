@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use crate::events::AuditRecorded;
 use crate::models::{
     Assignment, Booking, DEFAULT_BIGHA_SQ_FT, Farmer, FarmerGroup, Field, FinancialEntry, FuelLog, Machine, Operator,
-    RentalService, User, Village, area_to_sq_m, compute_priority_score,
+    RentalService, User, UserRole, Village, area_to_sq_m, compute_priority_score,
 };
 
 #[allow(clippy::too_many_arguments)]
@@ -551,4 +551,33 @@ fn pg_exclusion_conflict_message(err: &laravel::Error) -> Option<&'static str> {
     } else {
         Some("Double-booking blocked: this machine is already assigned during the selected time window.")
     }
+}
+
+/// Resolves the single village assigned to a Sarpanch (a Sarpanch can represent only one village).
+pub async fn sarpanch_village_id(user: &User) -> laravel::Result<Option<u64>> {
+    if user.role != UserRole::Sarpanch {
+        return Ok(None);
+    }
+
+    if let Some(group) = FarmerGroup::first_where(
+        FarmerGroup::leader_user_id.eq(Some(user.id)) & FarmerGroup::deleted_at.is_null(),
+    )
+    .await?
+        && let Some(vid) = group.village_id
+    {
+        return Ok(Some(vid));
+    }
+
+    if let Some(farmer) = Farmer::first_where(Farmer::user_id.eq(user.id) & Farmer::deleted_at.is_null()).await?
+        && let Some(vid) = farmer.village_id
+    {
+        return Ok(Some(vid));
+    }
+
+    let fallback = Village::query()
+        .filter(Village::is_verified.eq(true) & Village::deleted_at.is_null())
+        .order_by(Village::id.asc())
+        .first()
+        .await?;
+    Ok(fallback.map(|v| v.id))
 }

@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import { useState } from 'react';
+import { DhartiLogo } from '@/components/DhartiLogo';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -98,21 +99,38 @@ const STAFF_NAV: NavItem[] = [
         hi: 'मशीन बुकिंग',
         en: 'Book Machine',
         icon: PlusCircle,
+        roles: MANAGERS,
         sections: [
             { section: 'single', hi: 'एकल बुकिंग (4 कदम)', en: 'Single Booking (4 Steps)' },
             {
                 section: 'group',
                 hi: 'सरपंच समूह बुकिंग',
                 en: 'Sarpanch Group Booking',
-                roles: ['sarpanch', 'manager', 'owner'],
+                roles: MANAGERS,
             },
         ],
+    },
+    {
+        href: '/bookings?section=group',
+        matches: ['/bookings', '/book'],
+        hi: 'गाँव के लिए बुकिंग',
+        en: 'Book for Village',
+        icon: PlusCircle,
+        roles: ['sarpanch'],
+    },
+    {
+        href: '/farmers',
+        hi: 'मेरा गाँव व परिवार',
+        en: 'My Village & Families',
+        icon: Users,
+        roles: ['sarpanch'],
     },
     {
         href: '/farmers',
         hi: 'किसान व खेत',
         en: 'Farmers & Fields',
         icon: Users,
+        roles: MANAGERS,
         sections: [
             { section: 'fields', hi: 'किसान व खेत', en: 'Farmers & Fields' },
             { section: 'villages', hi: 'गाँव व बीघा नियम', en: 'Villages & Bigha Rules', roles: MANAGERS },
@@ -175,8 +193,9 @@ const STAFF_NAV: NavItem[] = [
             { section: 'entries', hi: 'वेतन, EMI व 40% सब्सिडी', en: 'EMIs, Pay & Subsidies' },
         ],
     },
-    { href: '/gps', hi: 'GPS खेत नाप', en: 'GPS Walk-the-Field', icon: Compass },
+    { href: '/gps', hi: 'GPS खेत नाप', en: 'GPS Walk-the-Field', icon: Compass, roles: MANAGERS },
     { href: '/tools', hi: 'छोटे औज़ार लोन', en: 'Small Tools', icon: Wrench, roles: MANAGERS },
+    { href: '/help', hi: 'मदद और गाइड', en: 'Role Help', icon: HelpCircle },
     {
         href: '/maintenance',
         hi: 'मरम्मत व स्पेयर पार्ट्स',
@@ -270,14 +289,14 @@ export function AgriShell({
                           icon: History,
                           isActive: path.startsWith(user?.role === 'operator' ? '/jobs' : '/bookings'),
                       },
-                      { href: '/farmers', hi: 'मदद', en: 'Help', icon: HelpCircle, isActive: path === '/farmers' },
+                      { href: '/help', hi: 'मदद', en: 'Help', icon: HelpCircle, isActive: path === '/help' },
                   ];
 
         return (
             <div
                 className={cn(
-                    'flex min-h-screen flex-col bg-background text-foreground',
-                    // Farmers and operators use the app one-handed outdoors: every control is at least 48px.
+                    'flex min-h-screen flex-col overflow-x-hidden bg-background text-foreground',
+                    // Farmers, operators, and mechanics use the app one-handed outdoors: every control is at least 48px.
                     '[&_main_[data-slot=button]]:min-h-12 [&_main_[data-slot=input]]:min-h-12 [&_main_[data-slot=select-trigger]]:min-h-12 [&_main_[data-slot=button]]:min-w-12',
                 )}
             >
@@ -285,8 +304,8 @@ export function AgriShell({
 
                 <header className="sticky top-0 z-30 bg-sidebar text-sidebar-foreground">
                     <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
-                        <Link href="/home" className="flex min-h-12 min-w-0 items-center gap-3">
-                            <Tractor className="size-6 shrink-0 text-mustard" />
+                        <Link href="/home" className="flex min-h-12 min-w-0 items-center gap-2.5">
+                            <DhartiLogo variant="on-dark" className="size-9 shrink-0" />
                             <div className="min-w-0 leading-tight">
                                 <div className="text-base font-semibold">{brand}</div>
                                 {user && (
@@ -297,15 +316,24 @@ export function AgriShell({
                             </div>
                         </Link>
 
-                        <div className="flex shrink-0 items-center gap-2">
+                        <div className="flex shrink-0 items-center gap-1.5">
+                            {user?.role === 'mechanic' && (
+                                <Link
+                                    href="/help"
+                                    aria-label={lang === 'hi' ? 'मदद' : 'Help'}
+                                    className="flex min-h-12 min-w-12 items-center justify-center rounded-md text-sidebar-foreground hover:bg-sidebar-accent"
+                                >
+                                    <HelpCircle className="size-5" />
+                                </Link>
+                            )}
                             <Button
                                 type="button"
                                 variant="ghost"
                                 onClick={toggleLang}
-                                className="min-h-12 px-3 text-base text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
+                                className="min-h-12 px-2.5 text-base text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
                             >
                                 <Languages data-icon="inline-start" />
-                                {lang === 'hi' ? 'English' : 'हिंदी'}
+                                {lang === 'hi' ? 'EN' : 'हिंदी'}
                             </Button>
                             <Button
                                 type="button"
@@ -378,8 +406,8 @@ export function AgriShell({
 
             <Sidebar>
                 <SidebarHeader className="px-4 py-5">
-                    <Link href="/home" className="flex items-center gap-3">
-                        <Tractor className="size-7 shrink-0 text-mustard" />
+                    <Link href="/home" className="flex items-center gap-2.5">
+                        <DhartiLogo variant="on-dark" className="size-10 shrink-0" />
                         <div className="leading-tight">
                             <div className="text-base font-semibold">{brand}</div>
                             <div className="text-sm text-sidebar-foreground/75">

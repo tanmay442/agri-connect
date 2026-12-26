@@ -169,7 +169,7 @@ export default function BookingsCreate({ services, farmers, recent_bookings }: P
             {section === 'single' && (
                 <div className="flex flex-col gap-6">
                     {/* Clean 4-step progress strip */}
-                    <div className="grid grid-cols-4 gap-2">
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                         {[
                             { n: 1 as const, hi: '1. मशीन', en: '1. Machine' },
                             { n: 2 as const, hi: '2. खेत', en: '2. Field' },
@@ -181,7 +181,7 @@ export default function BookingsCreate({ services, farmers, recent_bookings }: P
                                 type="button"
                                 onClick={() => setStep(s.n)}
                                 className={cn(
-                                    'flex min-h-12 items-center justify-center rounded-md border px-2 py-1.5 text-center text-sm leading-tight font-medium transition-colors',
+                                    'flex min-h-12 items-center justify-center rounded-md border px-2.5 py-2 text-center text-base leading-tight font-medium transition-colors',
                                     step === s.n
                                         ? 'border-teal bg-mustard text-foreground font-bold'
                                         : step > s.n
@@ -273,7 +273,7 @@ export default function BookingsCreate({ services, farmers, recent_bookings }: P
                                         <div className="space-y-2">
                                             <Label>{lang === 'hi' ? 'किसान' : 'Farmer'}</Label>
                                             <Select value={String(farmerId)} onValueChange={handleFarmerChange}>
-                                                <SelectTrigger className="w-full">
+                                                <SelectTrigger className="min-h-12 w-full text-base">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -341,6 +341,7 @@ export default function BookingsCreate({ services, farmers, recent_bookings }: P
                                             value={crop}
                                             onChange={(e) => setCrop(e.target.value)}
                                             placeholder="Soybean / Wheat / Gram"
+                                            className="min-h-12 text-base"
                                         />
                                     </div>
                                 </CardContent>
@@ -379,12 +380,13 @@ export default function BookingsCreate({ services, farmers, recent_bookings }: P
                                                 value={windowDays}
                                                 onChange={(e) => setWindowDays(e.target.value)}
                                                 placeholder="e.g. 2"
+                                                className="min-h-12 text-base"
                                             />
                                         </div>
                                     </div>
 
                                     <div className="space-y-3 pt-2">
-                                        <label className="flex items-center gap-3 text-sm cursor-pointer">
+                                        <label className="flex min-h-12 cursor-pointer items-center gap-3 text-base">
                                             <Checkbox
                                                 checked={afterRain}
                                                 onCheckedChange={(v) => setAfterRain(Boolean(v))}
@@ -396,7 +398,7 @@ export default function BookingsCreate({ services, farmers, recent_bookings }: P
                                             </span>
                                         </label>
 
-                                        <label className="flex items-center gap-3 text-sm cursor-pointer">
+                                        <label className="flex min-h-12 cursor-pointer items-center gap-3 text-base">
                                             <Checkbox
                                                 checked={cropAtRisk}
                                                 onCheckedChange={(v) => setCropAtRisk(Boolean(v))}
@@ -482,12 +484,13 @@ export default function BookingsCreate({ services, farmers, recent_bookings }: P
                             </Card>
                         )}
 
-                        <div className="flex items-center justify-between pt-2">
+                        <div className="flex items-center justify-between gap-3 pt-2">
                             <Button
                                 type="button"
                                 variant="outline"
                                 disabled={step === 1}
                                 onClick={() => setStep((s) => (s > 1 ? ((s - 1) as 1 | 2 | 3 | 4) : s))}
+                                className="min-h-12 px-5 text-base"
                             >
                                 <ChevronLeft className="size-4" />
                                 <span>{lang === 'hi' ? 'पीछे' : 'Back'}</span>
@@ -553,7 +556,7 @@ export default function BookingsCreate({ services, farmers, recent_bookings }: P
                                             value={String(groupServiceId)}
                                             onValueChange={(v) => v && setGroupServiceId(Number(v))}
                                         >
-                                            <SelectTrigger className="w-full">
+                                            <SelectTrigger className="min-h-12 w-full text-base">
                                                 <SelectValue />
                                             </SelectTrigger>
                                             <SelectContent>
@@ -571,7 +574,11 @@ export default function BookingsCreate({ services, farmers, recent_bookings }: P
                                     </div>
                                     <div className="space-y-2">
                                         <Label>{lang === 'hi' ? 'फसल' : 'Crop'}</Label>
-                                        <Input value={groupCrop} onChange={(e) => setGroupCrop(e.target.value)} />
+                                        <Input
+                                            value={groupCrop}
+                                            onChange={(e) => setGroupCrop(e.target.value)}
+                                            className="min-h-12 text-base"
+                                        />
                                     </div>
                                 </div>
 

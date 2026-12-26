@@ -112,7 +112,7 @@ export default function ToolsIndex({ tools, farmers, loans }: Props) {
                                 <div className="space-y-1.5">
                                     <Label>Tool</Label>
                                     <Select value={machineId} onValueChange={(v) => v && setMachineId(v)}>
-                                        <SelectTrigger className="w-full bg-white">
+                                        <SelectTrigger className="min-h-12 w-full bg-white text-base">
                                             <SelectValue placeholder="Choose tool" />
                                         </SelectTrigger>
                                         <SelectContent>
@@ -127,7 +127,7 @@ export default function ToolsIndex({ tools, farmers, loans }: Props) {
                                 <div className="space-y-1.5">
                                     <Label>Farmer</Label>
                                     <Select value={farmerId} onValueChange={(v) => v && setFarmerId(v)}>
-                                        <SelectTrigger className="w-full bg-white">
+                                        <SelectTrigger className="min-h-12 w-full bg-white text-base">
                                             <SelectValue placeholder="Choose farmer" />
                                         </SelectTrigger>
                                         <SelectContent>
@@ -149,10 +149,14 @@ export default function ToolsIndex({ tools, farmers, loans }: Props) {
                                         id="cond-out"
                                         value={conditionOut}
                                         onChange={(e) => setConditionOut(e.target.value)}
-                                        className="bg-white"
+                                        className="min-h-12 bg-white text-base"
                                     />
                                 </div>
-                                <Button type="submit" size="lg" className="bg-mustard text-teal font-bold">
+                                <Button
+                                    type="submit"
+                                    size="lg"
+                                    className="min-h-12 w-full bg-mustard text-base font-bold text-teal md:w-auto"
+                                >
                                     Check Out
                                 </Button>
                             </form>
@@ -174,123 +178,247 @@ export default function ToolsIndex({ tools, farmers, loans }: Props) {
                                 description="Check out a power sprayer or diesel water pump above."
                             />
                         ) : (
-                            <Table className="w-full table-fixed">
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead className="w-[22%] pl-6">Tool / Farmer</TableHead>
-                                        <TableHead className="w-[16%]">Due / Deposit</TableHead>
-                                        <TableHead className="w-[24%]">Late Fee & Refund</TableHead>
-                                        <TableHead className="w-[12%]">Status</TableHead>
-                                        <TableHead className="w-[26%] pr-6">Check In</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
+                            <>
+                                <div className="divide-y divide-sage/60 md:hidden">
                                     {loans.map((loan) => (
-                                        <TableRow key={loan.id}>
-                                            <TableCell className="pl-6">
-                                                <div className="font-semibold">
-                                                    {loan.machine?.code} — {loan.machine?.name}
+                                        <div key={loan.id} className="space-y-3 p-4 text-base">
+                                            <div className="flex items-start justify-between gap-3">
+                                                <div className="min-w-0">
+                                                    <div className="font-semibold text-foreground">
+                                                        {loan.machine?.code} — {loan.machine?.name}
+                                                    </div>
+                                                    <div className="text-base text-muted-foreground">
+                                                        {loan.farmer?.name ?? 'Farmer'}
+                                                    </div>
                                                 </div>
-                                                <div className="text-sm text-muted-foreground">
-                                                    {loan.farmer?.name ?? 'Farmer'}
+                                                <StatusMark
+                                                    tone={loan.status === 'returned' ? 'done' : 'pending'}
+                                                    className="shrink-0"
+                                                >
+                                                    {statusLabel(loan.status, lang)}
+                                                </StatusMark>
+                                            </div>
+
+                                            <div className="grid grid-cols-2 gap-3 rounded-md bg-background p-3 text-base tabular-nums">
+                                                <div>
+                                                    <div className="text-sm text-muted-foreground">Due</div>
+                                                    <div className="font-medium">{loan.due_date}</div>
                                                 </div>
-                                            </TableCell>
-                                            <TableCell className="text-sm tabular-nums">
-                                                <div>Due: {loan.due_date}</div>
-                                                <div className="text-muted-foreground">
-                                                    Deposit: {formatInr(loan.deposit_paise)}
+                                                <div>
+                                                    <div className="text-sm text-muted-foreground">Deposit</div>
+                                                    <div className="font-medium">{formatInr(loan.deposit_paise)}</div>
                                                 </div>
-                                            </TableCell>
-                                            <TableCell className="text-sm tabular-nums">
+                                            </div>
+
+                                            <div className="text-base tabular-nums">
                                                 {loan.status === 'returned' ? (
-                                                    <>
-                                                        <div>
+                                                    <div className="space-y-1">
+                                                        <div className="text-muted-foreground">
                                                             Late ({loan.late_days}d): {formatInr(loan.late_fee_paise)} ·
                                                             Damage: {formatInr(loan.damage_deduction_paise)}
                                                         </div>
                                                         <div className="font-bold text-leaf">
                                                             Refunded: {formatInr(loan.refund_paise)}
                                                         </div>
-                                                    </>
-                                                ) : (
-                                                    <span className="text-muted-foreground">
-                                                        Condition out: {loan.condition_out}
-                                                    </span>
-                                                )}
-                                            </TableCell>
-                                            <TableCell>
-                                                <StatusMark tone={loan.status === 'returned' ? 'done' : 'pending'}>
-                                                    {statusLabel(loan.status, lang)}
-                                                </StatusMark>
-                                            </TableCell>
-                                            <TableCell className="pr-6">
-                                                {loan.status === 'returned' ? (
-                                                    <span className="text-xs text-muted-foreground">Settled</span>
-                                                ) : checkinLoanId === loan.id ? (
-                                                    <div className="space-y-2 rounded-lg border border-sage bg-background p-3">
-                                                        <div className="grid grid-cols-2 gap-2">
-                                                            <Input
-                                                                type="number"
-                                                                min={0}
-                                                                placeholder="Late days"
-                                                                value={lateDays}
-                                                                onChange={(e) => setLateDays(e.target.value)}
-                                                                className="bg-white"
-                                                            />
-                                                            <Input
-                                                                type="number"
-                                                                min={0}
-                                                                placeholder="Damage ₹"
-                                                                value={damageRupees}
-                                                                onChange={(e) => setDamageRupees(e.target.value)}
-                                                                className="bg-white"
-                                                            />
-                                                        </div>
-                                                        <Input
-                                                            placeholder="Return condition"
-                                                            value={conditionIn}
-                                                            onChange={(e) => setConditionIn(e.target.value)}
-                                                            className="bg-white"
-                                                        />
-                                                        <div className="flex gap-2">
-                                                            <Button
-                                                                type="button"
-                                                                size="sm"
-                                                                onClick={() => handleCheckin(loan.id)}
-                                                                className="bg-leaf text-white font-semibold"
-                                                            >
-                                                                Confirm Return
-                                                            </Button>
-                                                            <Button
-                                                                type="button"
-                                                                variant="ghost"
-                                                                size="sm"
-                                                                onClick={() => setCheckinLoanId(null)}
-                                                            >
-                                                                Cancel
-                                                            </Button>
-                                                        </div>
                                                     </div>
                                                 ) : (
-                                                    <Button
-                                                        type="button"
-                                                        size="sm"
-                                                        onClick={() => {
-                                                            setCheckinLoanId(loan.id);
-                                                            setLateDays('0');
-                                                            setDamageRupees('0');
-                                                        }}
-                                                        className="bg-leaf text-white font-semibold"
-                                                    >
-                                                        <ArrowDownLeft className="size-4" />
-                                                        <span>Check In</span>
-                                                    </Button>
+                                                    <div className="text-muted-foreground">
+                                                        Condition out: {loan.condition_out}
+                                                    </div>
                                                 )}
-                                            </TableCell>
-                                        </TableRow>
+                                            </div>
+
+                                            {loan.status === 'returned' ? (
+                                                <div className="text-base text-muted-foreground">Settled</div>
+                                            ) : checkinLoanId === loan.id ? (
+                                                <div className="space-y-2.5 rounded-lg border border-sage bg-background p-3">
+                                                    <div className="grid grid-cols-2 gap-2">
+                                                        <Input
+                                                            type="number"
+                                                            min={0}
+                                                            placeholder="Late days"
+                                                            value={lateDays}
+                                                            onChange={(e) => setLateDays(e.target.value)}
+                                                            className="min-h-12 bg-white text-base"
+                                                        />
+                                                        <Input
+                                                            type="number"
+                                                            min={0}
+                                                            placeholder="Damage ₹"
+                                                            value={damageRupees}
+                                                            onChange={(e) => setDamageRupees(e.target.value)}
+                                                            className="min-h-12 bg-white text-base"
+                                                        />
+                                                    </div>
+                                                    <Input
+                                                        placeholder="Return condition"
+                                                        value={conditionIn}
+                                                        onChange={(e) => setConditionIn(e.target.value)}
+                                                        className="min-h-12 bg-white text-base"
+                                                    />
+                                                    <div className="flex flex-col gap-2">
+                                                        <Button
+                                                            type="button"
+                                                            onClick={() => handleCheckin(loan.id)}
+                                                            className="min-h-12 w-full bg-leaf text-base font-bold text-white"
+                                                        >
+                                                            Confirm Return
+                                                        </Button>
+                                                        <Button
+                                                            type="button"
+                                                            variant="outline"
+                                                            onClick={() => setCheckinLoanId(null)}
+                                                            className="min-h-12 w-full bg-white text-base"
+                                                        >
+                                                            Cancel
+                                                        </Button>
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <Button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setCheckinLoanId(loan.id);
+                                                        setLateDays('0');
+                                                        setDamageRupees('0');
+                                                    }}
+                                                    className="min-h-12 w-full bg-leaf text-base font-bold text-white"
+                                                >
+                                                    <ArrowDownLeft className="size-5" />
+                                                    <span>Check In</span>
+                                                </Button>
+                                            )}
+                                        </div>
                                     ))}
-                                </TableBody>
-                            </Table>
+                                </div>
+
+                                <div className="hidden md:block">
+                                    <Table className="w-full table-fixed">
+                                        <TableHeader>
+                                            <TableRow>
+                                                <TableHead className="w-[22%] pl-6">Tool / Farmer</TableHead>
+                                                <TableHead className="w-[16%]">Due / Deposit</TableHead>
+                                                <TableHead className="w-[24%]">Late Fee & Refund</TableHead>
+                                                <TableHead className="w-[12%]">Status</TableHead>
+                                                <TableHead className="w-[26%] pr-6">Check In</TableHead>
+                                            </TableRow>
+                                        </TableHeader>
+                                        <TableBody>
+                                            {loans.map((loan) => (
+                                                <TableRow key={loan.id}>
+                                                    <TableCell className="pl-6">
+                                                        <div className="font-semibold">
+                                                            {loan.machine?.code} — {loan.machine?.name}
+                                                        </div>
+                                                        <div className="text-sm text-muted-foreground">
+                                                            {loan.farmer?.name ?? 'Farmer'}
+                                                        </div>
+                                                    </TableCell>
+                                                    <TableCell className="text-sm tabular-nums">
+                                                        <div>Due: {loan.due_date}</div>
+                                                        <div className="text-muted-foreground">
+                                                            Deposit: {formatInr(loan.deposit_paise)}
+                                                        </div>
+                                                    </TableCell>
+                                                    <TableCell className="text-sm tabular-nums">
+                                                        {loan.status === 'returned' ? (
+                                                            <>
+                                                                <div>
+                                                                    Late ({loan.late_days}d):{' '}
+                                                                    {formatInr(loan.late_fee_paise)} · Damage:{' '}
+                                                                    {formatInr(loan.damage_deduction_paise)}
+                                                                </div>
+                                                                <div className="font-bold text-leaf">
+                                                                    Refunded: {formatInr(loan.refund_paise)}
+                                                                </div>
+                                                            </>
+                                                        ) : (
+                                                            <span className="text-muted-foreground">
+                                                                Condition out: {loan.condition_out}
+                                                            </span>
+                                                        )}
+                                                    </TableCell>
+                                                    <TableCell>
+                                                        <StatusMark
+                                                            tone={loan.status === 'returned' ? 'done' : 'pending'}
+                                                        >
+                                                            {statusLabel(loan.status, lang)}
+                                                        </StatusMark>
+                                                    </TableCell>
+                                                    <TableCell className="pr-6">
+                                                        {loan.status === 'returned' ? (
+                                                            <span className="text-xs text-muted-foreground">
+                                                                Settled
+                                                            </span>
+                                                        ) : checkinLoanId === loan.id ? (
+                                                            <div className="space-y-2 rounded-lg border border-sage bg-background p-3">
+                                                                <div className="grid grid-cols-2 gap-2">
+                                                                    <Input
+                                                                        type="number"
+                                                                        min={0}
+                                                                        placeholder="Late days"
+                                                                        value={lateDays}
+                                                                        onChange={(e) => setLateDays(e.target.value)}
+                                                                        className="bg-white"
+                                                                    />
+                                                                    <Input
+                                                                        type="number"
+                                                                        min={0}
+                                                                        placeholder="Damage ₹"
+                                                                        value={damageRupees}
+                                                                        onChange={(e) =>
+                                                                            setDamageRupees(e.target.value)
+                                                                        }
+                                                                        className="bg-white"
+                                                                    />
+                                                                </div>
+                                                                <Input
+                                                                    placeholder="Return condition"
+                                                                    value={conditionIn}
+                                                                    onChange={(e) => setConditionIn(e.target.value)}
+                                                                    className="bg-white"
+                                                                />
+                                                                <div className="flex gap-2">
+                                                                    <Button
+                                                                        type="button"
+                                                                        size="sm"
+                                                                        onClick={() => handleCheckin(loan.id)}
+                                                                        className="bg-leaf text-white font-semibold"
+                                                                    >
+                                                                        Confirm Return
+                                                                    </Button>
+                                                                    <Button
+                                                                        type="button"
+                                                                        variant="ghost"
+                                                                        size="sm"
+                                                                        onClick={() => setCheckinLoanId(null)}
+                                                                    >
+                                                                        Cancel
+                                                                    </Button>
+                                                                </div>
+                                                            </div>
+                                                        ) : (
+                                                            <Button
+                                                                type="button"
+                                                                size="sm"
+                                                                onClick={() => {
+                                                                    setCheckinLoanId(loan.id);
+                                                                    setLateDays('0');
+                                                                    setDamageRupees('0');
+                                                                }}
+                                                                className="bg-leaf text-white font-semibold"
+                                                            >
+                                                                <ArrowDownLeft className="size-4" />
+                                                                <span>Check In</span>
+                                                            </Button>
+                                                        )}
+                                                    </TableCell>
+                                                </TableRow>
+                                            ))}
+                                        </TableBody>
+                                    </Table>
+                                </div>
+                            </>
                         )}
                     </CardContent>
                 </Card>

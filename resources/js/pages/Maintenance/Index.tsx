@@ -157,7 +157,7 @@ export default function MaintenanceIndex({ machines, tickets, spare_parts }: Pro
                                 <div className="space-y-1.5">
                                     <Label>Machine</Label>
                                     <Select value={machineId} onValueChange={(v) => v && setMachineId(v)}>
-                                        <SelectTrigger className="w-full bg-white">
+                                        <SelectTrigger className="min-h-12 w-full bg-white text-base">
                                             <SelectValue />
                                         </SelectTrigger>
                                         <SelectContent>
@@ -172,7 +172,7 @@ export default function MaintenanceIndex({ machines, tickets, spare_parts }: Pro
                                 <div className="space-y-1.5">
                                     <Label>Type</Label>
                                     <Select value={ticketType} onValueChange={(v) => v && setTicketType(v)}>
-                                        <SelectTrigger className="w-full bg-white">
+                                        <SelectTrigger className="min-h-12 w-full bg-white text-base">
                                             <SelectValue />
                                         </SelectTrigger>
                                         <SelectContent>
@@ -187,14 +187,14 @@ export default function MaintenanceIndex({ machines, tickets, spare_parts }: Pro
                                         id="issue-text"
                                         value={issue}
                                         onChange={(e) => setIssue(e.target.value)}
-                                        className="bg-white"
+                                        className="min-h-12 bg-white text-base"
                                         required
                                     />
                                 </div>
                                 <Button
                                     type="submit"
                                     size="lg"
-                                    className="bg-cherry text-white font-bold hover:bg-cherry/90"
+                                    className="min-h-12 w-full bg-cherry text-base font-bold text-white hover:bg-cherry/90 md:w-auto"
                                 >
                                     Report Breakdown
                                 </Button>
@@ -213,60 +213,114 @@ export default function MaintenanceIndex({ machines, tickets, spare_parts }: Pro
                                     description="No open breakdown or service tickets right now."
                                 />
                             ) : (
-                                <Table className="w-full table-fixed">
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead className="w-[20%] pl-6">Machine</TableHead>
-                                            <TableHead className="w-[40%]">Issue & Farmer Alert</TableHead>
-                                            <TableHead className="w-[16%]">Status</TableHead>
-                                            <TableHead className="w-[24%] pr-6">Mechanic Action</TableHead>
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
+                                <>
+                                    <div className="divide-y divide-sage/60 md:hidden">
                                         {tickets.map((t) => (
-                                            <TableRow key={t.id}>
-                                                <TableCell className="pl-6">
-                                                    <div className="font-semibold">
-                                                        {t.machine?.code} — {t.machine?.name}
+                                            <div key={t.id} className="space-y-3 p-4 text-base">
+                                                <div className="flex items-start justify-between gap-3">
+                                                    <div className="min-w-0">
+                                                        <div className="font-semibold text-foreground">
+                                                            {t.machine?.code} — {t.machine?.name}
+                                                        </div>
+                                                        <div className="font-mono text-sm uppercase text-muted-foreground">
+                                                            {t.ticket_type} · {t.affected_bookings_count} affected
+                                                        </div>
                                                     </div>
-                                                    <div className="text-xs font-mono uppercase text-muted-foreground">
-                                                        {t.ticket_type} · {t.affected_bookings_count} affected
-                                                    </div>
-                                                </TableCell>
-                                                <TableCell className="text-sm">
-                                                    <div className="font-medium">{t.issue}</div>
+                                                    <StatusMark
+                                                        tone={t.status === 'repaired' ? 'done' : 'alert'}
+                                                        className="shrink-0"
+                                                    >
+                                                        {statusLabel(t.status, lang)}
+                                                    </StatusMark>
+                                                </div>
+
+                                                <div className="space-y-1">
+                                                    <div className="font-medium text-foreground">{t.issue}</div>
                                                     {t.farmer_alert_hi && (
-                                                        <div className="mt-1 text-xs text-muted-foreground">
+                                                        <div className="text-base text-muted-foreground">
                                                             {t.farmer_alert_hi}
                                                         </div>
                                                     )}
-                                                </TableCell>
-                                                <TableCell>
-                                                    <StatusMark tone={t.status === 'repaired' ? 'done' : 'alert'}>
-                                                        {statusLabel(t.status, lang)}
-                                                    </StatusMark>
-                                                </TableCell>
-                                                <TableCell className="pr-6">
-                                                    {t.status === 'repaired' ? (
-                                                        <span className="text-xs text-muted-foreground">
-                                                            {t.resolution_notes ?? 'Repaired'}
-                                                        </span>
-                                                    ) : (
-                                                        <Button
-                                                            type="button"
-                                                            size="lg"
-                                                            onClick={() => handleRepair(t.id)}
-                                                            className="bg-leaf text-white font-bold hover:bg-leaf/90"
-                                                        >
-                                                            <CheckCircle2 className="size-4" />
-                                                            <span>Mark Repaired</span>
-                                                        </Button>
-                                                    )}
-                                                </TableCell>
-                                            </TableRow>
+                                                </div>
+
+                                                {t.status === 'repaired' ? (
+                                                    <div className="text-base text-muted-foreground">
+                                                        {t.resolution_notes ?? 'Repaired'}
+                                                    </div>
+                                                ) : (
+                                                    <Button
+                                                        type="button"
+                                                        size="lg"
+                                                        onClick={() => handleRepair(t.id)}
+                                                        className="min-h-12 w-full bg-leaf text-base font-bold text-white hover:bg-leaf/90"
+                                                    >
+                                                        <CheckCircle2 className="size-5" />
+                                                        <span>Mark Repaired</span>
+                                                    </Button>
+                                                )}
+                                            </div>
                                         ))}
-                                    </TableBody>
-                                </Table>
+                                    </div>
+
+                                    <div className="hidden md:block">
+                                        <Table className="w-full table-fixed">
+                                            <TableHeader>
+                                                <TableRow>
+                                                    <TableHead className="w-[20%] pl-6">Machine</TableHead>
+                                                    <TableHead className="w-[40%]">Issue & Farmer Alert</TableHead>
+                                                    <TableHead className="w-[16%]">Status</TableHead>
+                                                    <TableHead className="w-[24%] pr-6">Mechanic Action</TableHead>
+                                                </TableRow>
+                                            </TableHeader>
+                                            <TableBody>
+                                                {tickets.map((t) => (
+                                                    <TableRow key={t.id}>
+                                                        <TableCell className="pl-6">
+                                                            <div className="font-semibold">
+                                                                {t.machine?.code} — {t.machine?.name}
+                                                            </div>
+                                                            <div className="text-xs font-mono uppercase text-muted-foreground">
+                                                                {t.ticket_type} · {t.affected_bookings_count} affected
+                                                            </div>
+                                                        </TableCell>
+                                                        <TableCell className="text-sm">
+                                                            <div className="font-medium">{t.issue}</div>
+                                                            {t.farmer_alert_hi && (
+                                                                <div className="mt-1 text-xs text-muted-foreground">
+                                                                    {t.farmer_alert_hi}
+                                                                </div>
+                                                            )}
+                                                        </TableCell>
+                                                        <TableCell>
+                                                            <StatusMark
+                                                                tone={t.status === 'repaired' ? 'done' : 'alert'}
+                                                            >
+                                                                {statusLabel(t.status, lang)}
+                                                            </StatusMark>
+                                                        </TableCell>
+                                                        <TableCell className="pr-6">
+                                                            {t.status === 'repaired' ? (
+                                                                <span className="text-xs text-muted-foreground">
+                                                                    {t.resolution_notes ?? 'Repaired'}
+                                                                </span>
+                                                            ) : (
+                                                                <Button
+                                                                    type="button"
+                                                                    size="lg"
+                                                                    onClick={() => handleRepair(t.id)}
+                                                                    className="bg-leaf text-white font-bold hover:bg-leaf/90"
+                                                                >
+                                                                    <CheckCircle2 className="size-4" />
+                                                                    <span>Mark Repaired</span>
+                                                                </Button>
+                                                            )}
+                                                        </TableCell>
+                                                    </TableRow>
+                                                ))}
+                                            </TableBody>
+                                        </Table>
+                                    </div>
+                                </>
                             )}
                         </CardContent>
                     </Card>
@@ -289,14 +343,14 @@ export default function MaintenanceIndex({ machines, tickets, spare_parts }: Pro
                                     placeholder="SKU (e.g. SP-OIL-01)"
                                     value={sku}
                                     onChange={(e) => setSku(e.target.value)}
-                                    className="bg-white"
+                                    className="min-h-12 bg-white text-base"
                                     required
                                 />
                                 <Input
                                     placeholder="Part name"
                                     value={partName}
                                     onChange={(e) => setPartName(e.target.value)}
-                                    className="bg-white md:col-span-2"
+                                    className="min-h-12 bg-white text-base md:col-span-2"
                                     required
                                 />
                                 <div className="grid grid-cols-2 gap-2">
@@ -305,17 +359,21 @@ export default function MaintenanceIndex({ machines, tickets, spare_parts }: Pro
                                         placeholder="Qty"
                                         value={qty}
                                         onChange={(e) => setQty(e.target.value)}
-                                        className="bg-white"
+                                        className="min-h-12 bg-white text-base"
                                     />
                                     <Input
                                         type="number"
                                         placeholder="₹"
                                         value={costRupees}
                                         onChange={(e) => setCostRupees(e.target.value)}
-                                        className="bg-white"
+                                        className="min-h-12 bg-white text-base"
                                     />
                                 </div>
-                                <Button type="submit" size="lg" className="bg-mustard text-teal font-bold">
+                                <Button
+                                    type="submit"
+                                    size="lg"
+                                    className="min-h-12 w-full bg-mustard text-base font-bold text-teal md:w-auto"
+                                >
                                     Save Part
                                 </Button>
                             </form>
@@ -327,39 +385,71 @@ export default function MaintenanceIndex({ machines, tickets, spare_parts }: Pro
                             <CardTitle className="text-lg">Spare Parts Stock</CardTitle>
                         </CardHeader>
                         <CardContent className="p-0">
-                            <Table className="w-full table-fixed">
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead className="w-[18%] pl-6">SKU</TableHead>
-                                        <TableHead className="w-[38%]">Part</TableHead>
-                                        <TableHead className="w-[14%]">On Hand</TableHead>
-                                        <TableHead className="w-[14%]">Unit Cost</TableHead>
-                                        <TableHead className="w-[16%] pr-6">Stock</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {spare_parts.map((p) => {
-                                        const low = p.quantity_on_hand <= p.reorder_level;
-                                        return (
-                                            <TableRow key={p.id}>
-                                                <TableCell className="pl-6 font-mono text-xs">{p.sku}</TableCell>
-                                                <TableCell className="font-medium">{p.name}</TableCell>
-                                                <TableCell className="tabular-nums font-bold">
-                                                    {p.quantity_on_hand}
-                                                </TableCell>
-                                                <TableCell className="tabular-nums">
+                            <div className="divide-y divide-sage/60 md:hidden">
+                                {spare_parts.map((p) => {
+                                    const low = p.quantity_on_hand <= p.reorder_level;
+                                    return (
+                                        <div key={p.id} className="space-y-2 p-4 text-base">
+                                            <div className="flex items-start justify-between gap-3">
+                                                <div className="min-w-0">
+                                                    <div className="font-semibold text-foreground">{p.name}</div>
+                                                    <div className="font-mono text-sm text-muted-foreground">
+                                                        {p.sku}
+                                                    </div>
+                                                </div>
+                                                <StatusMark tone={low ? 'alert' : 'done'} className="shrink-0">
+                                                    {low ? 'Low Stock' : 'OK'}
+                                                </StatusMark>
+                                            </div>
+                                            <div className="flex items-center justify-between gap-3 tabular-nums">
+                                                <span className="text-muted-foreground">
+                                                    On hand:{' '}
+                                                    <strong className="text-foreground">{p.quantity_on_hand}</strong>
+                                                </span>
+                                                <span className="font-semibold text-foreground">
                                                     {formatInr(p.unit_cost_paise)}
-                                                </TableCell>
-                                                <TableCell className="pr-6">
-                                                    <StatusMark tone={low ? 'alert' : 'done'}>
-                                                        {low ? 'Low Stock' : 'OK'}
-                                                    </StatusMark>
-                                                </TableCell>
-                                            </TableRow>
-                                        );
-                                    })}
-                                </TableBody>
-                            </Table>
+                                                </span>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+
+                            <div className="hidden md:block">
+                                <Table className="w-full table-fixed">
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead className="w-[18%] pl-6">SKU</TableHead>
+                                            <TableHead className="w-[38%]">Part</TableHead>
+                                            <TableHead className="w-[14%]">On Hand</TableHead>
+                                            <TableHead className="w-[14%]">Unit Cost</TableHead>
+                                            <TableHead className="w-[16%] pr-6">Stock</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {spare_parts.map((p) => {
+                                            const low = p.quantity_on_hand <= p.reorder_level;
+                                            return (
+                                                <TableRow key={p.id}>
+                                                    <TableCell className="pl-6 font-mono text-xs">{p.sku}</TableCell>
+                                                    <TableCell className="font-medium">{p.name}</TableCell>
+                                                    <TableCell className="tabular-nums font-bold">
+                                                        {p.quantity_on_hand}
+                                                    </TableCell>
+                                                    <TableCell className="tabular-nums">
+                                                        {formatInr(p.unit_cost_paise)}
+                                                    </TableCell>
+                                                    <TableCell className="pr-6">
+                                                        <StatusMark tone={low ? 'alert' : 'done'}>
+                                                            {low ? 'Low Stock' : 'OK'}
+                                                        </StatusMark>
+                                                    </TableCell>
+                                                </TableRow>
+                                            );
+                                        })}
+                                    </TableBody>
+                                </Table>
+                            </div>
                         </CardContent>
                     </Card>
                 </div>

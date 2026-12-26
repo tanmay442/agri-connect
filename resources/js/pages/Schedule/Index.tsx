@@ -308,7 +308,7 @@ export default function ScheduleIndex({
                                         <div className="flex flex-col gap-1.5">
                                             <Label>Booking</Label>
                                             <Select value={bookingId} onValueChange={(v) => v && setBookingId(v)}>
-                                                <SelectTrigger className="w-full">
+                                                <SelectTrigger className="min-h-12 w-full text-base">
                                                     <SelectValue placeholder="Choose waiting booking" />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -325,7 +325,7 @@ export default function ScheduleIndex({
                                         <div className="flex flex-col gap-1.5">
                                             <Label>Machine</Label>
                                             <Select value={machineId} onValueChange={(v) => v && setMachineId(v)}>
-                                                <SelectTrigger className="w-full">
+                                                <SelectTrigger className="min-h-12 w-full text-base">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -341,7 +341,7 @@ export default function ScheduleIndex({
                                         <div className="flex flex-col gap-1.5">
                                             <Label>Operator</Label>
                                             <Select value={operatorId} onValueChange={(v) => v && setOperatorId(v)}>
-                                                <SelectTrigger className="w-full">
+                                                <SelectTrigger className="min-h-12 w-full text-base">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -376,6 +376,7 @@ export default function ScheduleIndex({
                                                 max={180}
                                                 value={travelMinutes}
                                                 onChange={(e) => setTravelMinutes(e.target.value)}
+                                                className="min-h-12 text-base"
                                             />
                                         </div>
                                     </div>
@@ -388,7 +389,7 @@ export default function ScheduleIndex({
                                                     onCheckedChange={(v) => setOwnerOverride(Boolean(v))}
                                                 />
                                                 <span className="flex items-center gap-1.5 font-semibold text-cherry">
-                                                    <ShieldAlert className="size-4" />
+                                                    <ShieldAlert className="size-4 shrink-0" />
                                                     Owner manual override (displaces the conflicting booking and awards
                                                     it +3 priority points)
                                                 </span>
@@ -398,6 +399,7 @@ export default function ScheduleIndex({
                                                     placeholder="Reason for the audit log (e.g. ripe crop emergency verified by owner)"
                                                     value={overrideReason}
                                                     onChange={(e) => setOverrideReason(e.target.value)}
+                                                    className="min-h-12 text-base"
                                                     required
                                                 />
                                             )}
@@ -408,7 +410,7 @@ export default function ScheduleIndex({
                                         <Button
                                             type="submit"
                                             disabled={busy || !bookingId || !machineId}
-                                            className="min-h-12 px-6 text-base font-bold"
+                                            className="min-h-12 w-full px-6 text-base font-bold sm:w-auto"
                                         >
                                             {busy ? 'Assigning…' : 'Assign & lock slot'}
                                         </Button>
@@ -424,134 +426,261 @@ export default function ScheduleIndex({
                             <CardDescription className="text-base">{SCORE_FORMULA}</CardDescription>
                         </CardHeader>
                         <CardContent className="p-0">
-                            <Table className="w-full table-fixed text-base">
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead className="w-[14%] py-3 pl-6">Code / date</TableHead>
-                                        <TableHead className="w-[22%] py-3">Farmer & field</TableHead>
-                                        <TableHead className="w-[18%] py-3">Service</TableHead>
-                                        <TableHead className="w-[26%] py-3">Score breakdown</TableHead>
-                                        <TableHead className="w-[20%] py-3 pr-6">Adjust</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {queue.length === 0 ? (
-                                        <TableRow>
-                                            <TableCell colSpan={5} className="p-0 first:pl-0 last:pr-0">
-                                                <EmptyState
-                                                    title="Queue is clear"
-                                                    description="Every waiting booking has a slot."
-                                                />
-                                            </TableCell>
-                                        </TableRow>
-                                    ) : (
-                                        queue.map(({ booking, breakdown }) => (
-                                            <TableRow key={booking.id}>
-                                                <TableCell className="py-4 pl-6 align-top whitespace-normal">
-                                                    <div className="font-mono text-sm font-medium">
+                            <div className="divide-y divide-sage/60 md:hidden">
+                                {queue.length === 0 ? (
+                                    <EmptyState
+                                        title="Queue is clear"
+                                        description="Every waiting booking has a slot."
+                                    />
+                                ) : (
+                                    queue.map(({ booking, breakdown }) => (
+                                        <div key={booking.id} className="space-y-3 p-4 text-base">
+                                            <div className="flex items-start justify-between gap-3">
+                                                <div className="min-w-0">
+                                                    <div className="font-mono text-base font-bold text-foreground">
                                                         {booking.booking_code}
                                                     </div>
-                                                    <div className="text-sm text-muted-foreground">
+                                                    <div className="text-base text-muted-foreground">
                                                         {booking.preferred_date}
                                                     </div>
-                                                </TableCell>
-                                                <TableCell className="py-4 align-top whitespace-normal">
-                                                    <div className="font-medium">
-                                                        {booking.farmer?.name ?? 'Farmer'}
-                                                    </div>
-                                                    <div className="text-sm text-muted-foreground">
-                                                        {booking.field?.name ?? 'No field'}, {booking.crop ?? '—'}
-                                                    </div>
-                                                </TableCell>
-                                                <TableCell className="py-4 align-top whitespace-normal">
-                                                    <div>{booking.service?.name_en ?? 'Service'}</div>
-                                                    <div className="text-sm text-muted-foreground tabular-nums">
-                                                        {formatInr(booking.quoted_rate_paise)}
-                                                    </div>
-                                                </TableCell>
-                                                <TableCell className="py-4 align-top whitespace-normal">
-                                                    <div className="text-lg font-semibold tabular-nums text-leaf">
+                                                </div>
+                                                <div className="shrink-0 text-right">
+                                                    <div className="text-xl font-bold tabular-nums text-leaf">
                                                         {breakdown.effective_score} pts
-                                                    </div>
-                                                    <div className="mt-0.5 text-sm text-muted-foreground tabular-nums">
-                                                        Wait +{breakdown.wait_points}, window +{breakdown.window_points}
-                                                        , rain +{breakdown.rain_points}, risk +
-                                                        {breakdown.crop_risk_points}, push +
-                                                        {breakdown.pushed_back_points}
                                                     </div>
                                                     {breakdown.manual_override != null && (
                                                         <StatusMark
                                                             tone="pending"
                                                             icon={ShieldAlert}
-                                                            className="mt-1 text-sm"
+                                                            className="mt-0.5 text-sm"
                                                         >
                                                             Owner override
                                                         </StatusMark>
                                                     )}
-                                                </TableCell>
-                                                <TableCell className="py-4 pr-6 align-top whitespace-normal">
-                                                    {overrideBookingId === booking.id ? (
-                                                        <div className="flex flex-col gap-2">
-                                                            {isOwner && (
-                                                                <Input
-                                                                    type="number"
-                                                                    placeholder="Manual score"
-                                                                    value={manualScore}
-                                                                    onChange={(e) => setManualScore(e.target.value)}
-                                                                />
-                                                            )}
-                                                            <label className="flex items-center gap-2 text-sm">
-                                                                <Checkbox
-                                                                    checked={confirmRisk}
-                                                                    onCheckedChange={(v) => setConfirmRisk(Boolean(v))}
-                                                                />
-                                                                <span>Confirm crop at risk (+6)</span>
-                                                            </label>
-                                                            <Input
-                                                                placeholder="Reason (required)"
-                                                                value={scoreReason}
-                                                                onChange={(e) => setScoreReason(e.target.value)}
-                                                            />
-                                                            <div className="flex gap-2">
-                                                                <Button
-                                                                    type="button"
-                                                                    disabled={!scoreReason.trim()}
-                                                                    onClick={() => handleOverrideScore(booking.id)}
-                                                                >
-                                                                    Save
-                                                                </Button>
-                                                                <Button
-                                                                    type="button"
-                                                                    variant="ghost"
-                                                                    onClick={() => setOverrideBookingId(null)}
-                                                                >
-                                                                    Cancel
-                                                                </Button>
-                                                            </div>
-                                                        </div>
-                                                    ) : (
+                                                </div>
+                                            </div>
+
+                                            <div className="space-y-1">
+                                                <div className="font-semibold text-foreground">
+                                                    {booking.farmer?.name ?? 'Farmer'}
+                                                </div>
+                                                <div className="text-base text-muted-foreground">
+                                                    {booking.field?.name ?? 'No field'} · {booking.crop ?? '—'}
+                                                </div>
+                                                <div className="flex flex-wrap items-baseline justify-between gap-2 pt-1">
+                                                    <span className="font-medium text-foreground">
+                                                        {booking.service?.name_en ?? 'Service'}
+                                                    </span>
+                                                    <span className="font-semibold tabular-nums text-leaf">
+                                                        {formatInr(booking.quoted_rate_paise)}
+                                                    </span>
+                                                </div>
+                                            </div>
+
+                                            <div className="rounded-md bg-background px-3 py-2 text-sm text-muted-foreground tabular-nums">
+                                                Wait +{breakdown.wait_points} · Window +{breakdown.window_points} · Rain
+                                                +{breakdown.rain_points} · Risk +{breakdown.crop_risk_points} · Push +
+                                                {breakdown.pushed_back_points}
+                                            </div>
+
+                                            {overrideBookingId === booking.id ? (
+                                                <div className="flex flex-col gap-3 rounded-lg border border-sage bg-background p-3">
+                                                    {isOwner && (
+                                                        <Input
+                                                            type="number"
+                                                            placeholder="Manual score"
+                                                            value={manualScore}
+                                                            onChange={(e) => setManualScore(e.target.value)}
+                                                            className="min-h-12 bg-white text-base"
+                                                        />
+                                                    )}
+                                                    <label className="flex min-h-12 cursor-pointer items-center gap-3 text-base">
+                                                        <Checkbox
+                                                            checked={confirmRisk}
+                                                            onCheckedChange={(v) => setConfirmRisk(Boolean(v))}
+                                                        />
+                                                        <span>Confirm crop at risk (+6)</span>
+                                                    </label>
+                                                    <Input
+                                                        placeholder="Reason (required)"
+                                                        value={scoreReason}
+                                                        onChange={(e) => setScoreReason(e.target.value)}
+                                                        className="min-h-12 bg-white text-base"
+                                                    />
+                                                    <div className="flex flex-col gap-2">
+                                                        <Button
+                                                            type="button"
+                                                            disabled={!scoreReason.trim()}
+                                                            onClick={() => handleOverrideScore(booking.id)}
+                                                            className="min-h-12 w-full text-base font-bold"
+                                                        >
+                                                            Save
+                                                        </Button>
                                                         <Button
                                                             type="button"
                                                             variant="outline"
-                                                            onClick={() => {
-                                                                setOverrideBookingId(booking.id);
-                                                                setConfirmRisk(booking.crop_at_risk_confirmed);
-                                                                setManualScore(
-                                                                    booking.manual_score_override !== null
-                                                                        ? String(booking.manual_score_override)
-                                                                        : '',
-                                                                );
-                                                            }}
+                                                            onClick={() => setOverrideBookingId(null)}
+                                                            className="min-h-12 w-full bg-white text-base"
                                                         >
-                                                            Adjust / verify
+                                                            Cancel
                                                         </Button>
-                                                    )}
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    onClick={() => {
+                                                        setOverrideBookingId(booking.id);
+                                                        setConfirmRisk(booking.crop_at_risk_confirmed);
+                                                        setManualScore(
+                                                            booking.manual_score_override !== null
+                                                                ? String(booking.manual_score_override)
+                                                                : '',
+                                                        );
+                                                    }}
+                                                    className="min-h-12 w-full bg-white text-base font-semibold"
+                                                >
+                                                    Adjust / verify
+                                                </Button>
+                                            )}
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+
+                            <div className="hidden md:block">
+                                <Table className="w-full table-fixed text-base">
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead className="w-[14%] py-3 pl-6">Code / date</TableHead>
+                                            <TableHead className="w-[22%] py-3">Farmer & field</TableHead>
+                                            <TableHead className="w-[18%] py-3">Service</TableHead>
+                                            <TableHead className="w-[26%] py-3">Score breakdown</TableHead>
+                                            <TableHead className="w-[20%] py-3 pr-6">Adjust</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {queue.length === 0 ? (
+                                            <TableRow>
+                                                <TableCell colSpan={5} className="p-0 first:pl-0 last:pr-0">
+                                                    <EmptyState
+                                                        title="Queue is clear"
+                                                        description="Every waiting booking has a slot."
+                                                    />
                                                 </TableCell>
                                             </TableRow>
-                                        ))
-                                    )}
-                                </TableBody>
-                            </Table>
+                                        ) : (
+                                            queue.map(({ booking, breakdown }) => (
+                                                <TableRow key={booking.id}>
+                                                    <TableCell className="py-4 pl-6 align-top whitespace-normal">
+                                                        <div className="font-mono text-sm font-medium">
+                                                            {booking.booking_code}
+                                                        </div>
+                                                        <div className="text-sm text-muted-foreground">
+                                                            {booking.preferred_date}
+                                                        </div>
+                                                    </TableCell>
+                                                    <TableCell className="py-4 align-top whitespace-normal">
+                                                        <div className="font-medium">
+                                                            {booking.farmer?.name ?? 'Farmer'}
+                                                        </div>
+                                                        <div className="text-sm text-muted-foreground">
+                                                            {booking.field?.name ?? 'No field'}, {booking.crop ?? '—'}
+                                                        </div>
+                                                    </TableCell>
+                                                    <TableCell className="py-4 align-top whitespace-normal">
+                                                        <div>{booking.service?.name_en ?? 'Service'}</div>
+                                                        <div className="text-sm text-muted-foreground tabular-nums">
+                                                            {formatInr(booking.quoted_rate_paise)}
+                                                        </div>
+                                                    </TableCell>
+                                                    <TableCell className="py-4 align-top whitespace-normal">
+                                                        <div className="text-lg font-semibold tabular-nums text-leaf">
+                                                            {breakdown.effective_score} pts
+                                                        </div>
+                                                        <div className="mt-0.5 text-sm text-muted-foreground tabular-nums">
+                                                            Wait +{breakdown.wait_points}, window +
+                                                            {breakdown.window_points}, rain +{breakdown.rain_points},
+                                                            risk +{breakdown.crop_risk_points}, push +
+                                                            {breakdown.pushed_back_points}
+                                                        </div>
+                                                        {breakdown.manual_override != null && (
+                                                            <StatusMark
+                                                                tone="pending"
+                                                                icon={ShieldAlert}
+                                                                className="mt-1 text-sm"
+                                                            >
+                                                                Owner override
+                                                            </StatusMark>
+                                                        )}
+                                                    </TableCell>
+                                                    <TableCell className="py-4 pr-6 align-top whitespace-normal">
+                                                        {overrideBookingId === booking.id ? (
+                                                            <div className="flex flex-col gap-2">
+                                                                {isOwner && (
+                                                                    <Input
+                                                                        type="number"
+                                                                        placeholder="Manual score"
+                                                                        value={manualScore}
+                                                                        onChange={(e) => setManualScore(e.target.value)}
+                                                                    />
+                                                                )}
+                                                                <label className="flex items-center gap-2 text-sm">
+                                                                    <Checkbox
+                                                                        checked={confirmRisk}
+                                                                        onCheckedChange={(v) =>
+                                                                            setConfirmRisk(Boolean(v))
+                                                                        }
+                                                                    />
+                                                                    <span>Confirm crop at risk (+6)</span>
+                                                                </label>
+                                                                <Input
+                                                                    placeholder="Reason (required)"
+                                                                    value={scoreReason}
+                                                                    onChange={(e) => setScoreReason(e.target.value)}
+                                                                />
+                                                                <div className="flex gap-2">
+                                                                    <Button
+                                                                        type="button"
+                                                                        disabled={!scoreReason.trim()}
+                                                                        onClick={() => handleOverrideScore(booking.id)}
+                                                                    >
+                                                                        Save
+                                                                    </Button>
+                                                                    <Button
+                                                                        type="button"
+                                                                        variant="ghost"
+                                                                        onClick={() => setOverrideBookingId(null)}
+                                                                    >
+                                                                        Cancel
+                                                                    </Button>
+                                                                </div>
+                                                            </div>
+                                                        ) : (
+                                                            <Button
+                                                                type="button"
+                                                                variant="outline"
+                                                                onClick={() => {
+                                                                    setOverrideBookingId(booking.id);
+                                                                    setConfirmRisk(booking.crop_at_risk_confirmed);
+                                                                    setManualScore(
+                                                                        booking.manual_score_override !== null
+                                                                            ? String(booking.manual_score_override)
+                                                                            : '',
+                                                                    );
+                                                                }}
+                                                            >
+                                                                Adjust / verify
+                                                            </Button>
+                                                        )}
+                                                    </TableCell>
+                                                </TableRow>
+                                            ))
+                                        )}
+                                    </TableBody>
+                                </Table>
+                            </div>
                         </CardContent>
                     </Card>
                 </div>
@@ -565,50 +694,86 @@ export default function ScheduleIndex({
                         </CardTitle>
                     </CardHeader>
                     <CardContent className="p-0">
-                        <Table className="w-full table-fixed text-base">
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead className="w-[22%] py-3 pl-6">Machine</TableHead>
-                                    <TableHead className="w-[20%] py-3">Operator</TableHead>
-                                    <TableHead className="w-[24%] py-3">Slot window</TableHead>
-                                    <TableHead className="w-[16%] py-3">Booking</TableHead>
-                                    <TableHead className="w-[18%] py-3 pr-6">Status</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {assignments.length === 0 ? (
-                                    <TableRow>
-                                        <TableCell colSpan={5} className="p-0 first:pl-0 last:pr-0">
-                                            <EmptyState
-                                                title="No slots yet"
-                                                description="Assign a booking from the fair queue to lock a machine."
-                                            />
-                                        </TableCell>
-                                    </TableRow>
-                                ) : (
-                                    assignments.map((a) => (
-                                        <TableRow key={a.id}>
-                                            <TableCell className="py-4 pl-6 font-medium whitespace-normal">
+                        <div className="divide-y divide-sage/60 md:hidden">
+                            {assignments.length === 0 ? (
+                                <EmptyState
+                                    title="No slots yet"
+                                    description="Assign a booking from the fair queue to lock a machine."
+                                />
+                            ) : (
+                                assignments.map((a) => (
+                                    <div key={a.id} className="space-y-2 p-4 text-base">
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className="min-w-0 font-semibold text-foreground">
                                                 {a.machine?.code} — {a.machine?.name}
-                                            </TableCell>
-                                            <TableCell className="py-4 whitespace-normal">
-                                                {a.operator?.name ?? 'Self / unassigned'}
-                                            </TableCell>
-                                            <TableCell className="py-4 font-mono text-sm tabular-nums whitespace-normal">
+                                            </div>
+                                            <StatusMark tone={statusTone(a.status)} className="shrink-0">
+                                                {a.status}
+                                            </StatusMark>
+                                        </div>
+                                        <div className="text-base text-muted-foreground">
+                                            {a.operator?.name ?? 'Self / unassigned'}
+                                        </div>
+                                        <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-sm tabular-nums text-foreground">
+                                            <span>
                                                 {a.starts_at.slice(0, 16).replace('T', ' ')} to{' '}
                                                 {a.ends_at.slice(11, 16)}
-                                            </TableCell>
-                                            <TableCell className="py-4 font-mono text-sm">
+                                            </span>
+                                            <span className="font-semibold">
                                                 {a.booking?.booking_code ?? `#${a.booking_id}`}
-                                            </TableCell>
-                                            <TableCell className="py-4 pr-6">
-                                                <StatusMark tone={statusTone(a.status)}>{a.status}</StatusMark>
+                                            </span>
+                                        </div>
+                                    </div>
+                                ))
+                            )}
+                        </div>
+
+                        <div className="hidden md:block">
+                            <Table className="w-full table-fixed text-base">
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead className="w-[22%] py-3 pl-6">Machine</TableHead>
+                                        <TableHead className="w-[20%] py-3">Operator</TableHead>
+                                        <TableHead className="w-[24%] py-3">Slot window</TableHead>
+                                        <TableHead className="w-[16%] py-3">Booking</TableHead>
+                                        <TableHead className="w-[18%] py-3 pr-6">Status</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {assignments.length === 0 ? (
+                                        <TableRow>
+                                            <TableCell colSpan={5} className="p-0 first:pl-0 last:pr-0">
+                                                <EmptyState
+                                                    title="No slots yet"
+                                                    description="Assign a booking from the fair queue to lock a machine."
+                                                />
                                             </TableCell>
                                         </TableRow>
-                                    ))
-                                )}
-                            </TableBody>
-                        </Table>
+                                    ) : (
+                                        assignments.map((a) => (
+                                            <TableRow key={a.id}>
+                                                <TableCell className="py-4 pl-6 font-medium whitespace-normal">
+                                                    {a.machine?.code} — {a.machine?.name}
+                                                </TableCell>
+                                                <TableCell className="py-4 whitespace-normal">
+                                                    {a.operator?.name ?? 'Self / unassigned'}
+                                                </TableCell>
+                                                <TableCell className="py-4 font-mono text-sm tabular-nums whitespace-normal">
+                                                    {a.starts_at.slice(0, 16).replace('T', ' ')} to{' '}
+                                                    {a.ends_at.slice(11, 16)}
+                                                </TableCell>
+                                                <TableCell className="py-4 font-mono text-sm">
+                                                    {a.booking?.booking_code ?? `#${a.booking_id}`}
+                                                </TableCell>
+                                                <TableCell className="py-4 pr-6">
+                                                    <StatusMark tone={statusTone(a.status)}>{a.status}</StatusMark>
+                                                </TableCell>
+                                            </TableRow>
+                                        ))
+                                    )}
+                                </TableBody>
+                            </Table>
+                        </div>
                     </CardContent>
                 </Card>
             )}
@@ -735,110 +900,203 @@ export default function ScheduleIndex({
                             </CardDescription>
                         </CardHeader>
                         <CardContent className="p-0">
-                            <Table className="w-full table-fixed text-base">
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead className="w-[16%] py-3 pl-6">Booking</TableHead>
-                                        <TableHead className="w-[14%] py-3">Score</TableHead>
-                                        <TableHead className="w-[28%] py-3">Reason</TableHead>
-                                        <TableHead className="w-[14%] py-3">Status</TableHead>
-                                        <TableHead className="w-[28%] py-3 pr-6">Decision</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {jump_requests.length === 0 ? (
-                                        <TableRow>
-                                            <TableCell colSpan={5} className="p-0 first:pl-0 last:pr-0">
-                                                <EmptyState
-                                                    title={lang === 'hi' ? 'कोई अनुरोध नहीं' : 'No jump requests'}
-                                                    description={
-                                                        lang === 'hi'
-                                                            ? 'प्रबंधक के अनुरोध यहाँ दिखेंगे।'
-                                                            : 'Manager requests show up here for the Owner.'
-                                                    }
-                                                />
-                                            </TableCell>
-                                        </TableRow>
-                                    ) : (
-                                        jump_requests.map((jr) => (
-                                            <TableRow key={jr.id}>
-                                                <TableCell className="py-4 pl-6 align-top whitespace-normal">
-                                                    <div className="font-mono text-sm font-medium">
+                            <div className="divide-y divide-sage/60 md:hidden">
+                                {jump_requests.length === 0 ? (
+                                    <EmptyState
+                                        title={lang === 'hi' ? 'कोई अनुरोध नहीं' : 'No jump requests'}
+                                        description={
+                                            lang === 'hi'
+                                                ? 'प्रबंधक के अनुरोध यहाँ दिखेंगे।'
+                                                : 'Manager requests show up here for the Owner.'
+                                        }
+                                    />
+                                ) : (
+                                    jump_requests.map((jr) => (
+                                        <div key={jr.id} className="space-y-3 p-4 text-base">
+                                            <div className="flex items-start justify-between gap-3">
+                                                <div>
+                                                    <div className="font-mono font-bold text-foreground">
                                                         {jr.booking?.booking_code ?? `#${jr.booking_id}`}
                                                     </div>
                                                     <div className="text-sm text-muted-foreground">
                                                         {jr.created_at.slice(0, 10)}
                                                     </div>
-                                                </TableCell>
-                                                <TableCell className="py-4 align-top tabular-nums whitespace-normal">
-                                                    <div className="text-sm text-muted-foreground">
-                                                        {jr.booking?.priority_score ?? '—'} pts now
+                                                </div>
+                                                <StatusMark tone={statusTone(jr.status)} className="shrink-0">
+                                                    {jumpStatusLabel(jr.status, lang)}
+                                                </StatusMark>
+                                            </div>
+                                            <div className="flex items-baseline gap-2 tabular-nums">
+                                                <span className="text-muted-foreground">
+                                                    {jr.booking?.priority_score ?? '—'} pts →
+                                                </span>
+                                                <span className="text-lg font-bold text-leaf">
+                                                    {jr.requested_score} pts
+                                                </span>
+                                            </div>
+                                            <p className="text-base text-foreground">{jr.reason}</p>
+                                            {jr.status === 'pending' && isOwner ? (
+                                                <div className="flex flex-col gap-2.5 pt-1">
+                                                    <Input
+                                                        aria-label="Decision note"
+                                                        placeholder={lang === 'hi' ? 'नोट (वैकल्पिक)' : 'Note (optional)'}
+                                                        value={decisionNotes[jr.id] ?? ''}
+                                                        onChange={(e) =>
+                                                            setDecisionNotes((prev) => ({
+                                                                ...prev,
+                                                                [jr.id]: e.target.value,
+                                                            }))
+                                                        }
+                                                        className="min-h-12 bg-white text-base"
+                                                    />
+                                                    <div className="grid grid-cols-2 gap-2">
+                                                        <Button
+                                                            type="button"
+                                                            disabled={decidingId === jr.id}
+                                                            onClick={() => handleDecideJump(jr.id, 'approved')}
+                                                            className="min-h-12 w-full bg-leaf text-base font-bold text-white hover:bg-leaf/90"
+                                                        >
+                                                            <CheckCircle2 data-icon="inline-start" />
+                                                            {lang === 'hi' ? 'मंज़ूर' : 'Approve'}
+                                                        </Button>
+                                                        <Button
+                                                            type="button"
+                                                            disabled={decidingId === jr.id}
+                                                            onClick={() => handleDecideJump(jr.id, 'rejected')}
+                                                            className="min-h-12 w-full bg-cherry text-base font-bold text-white hover:bg-cherry/90"
+                                                        >
+                                                            <XCircle data-icon="inline-start" />
+                                                            {lang === 'hi' ? 'अस्वीकार' : 'Reject'}
+                                                        </Button>
                                                     </div>
-                                                    <div className="text-lg font-semibold text-leaf">
-                                                        {jr.requested_score} pts
-                                                    </div>
-                                                </TableCell>
-                                                <TableCell className="py-4 align-top whitespace-normal">
-                                                    {jr.reason}
-                                                </TableCell>
-                                                <TableCell className="py-4 align-top whitespace-normal">
-                                                    <StatusMark tone={statusTone(jr.status)}>
-                                                        {jumpStatusLabel(jr.status, lang)}
-                                                    </StatusMark>
-                                                </TableCell>
-                                                <TableCell className="py-4 pr-6 align-top whitespace-normal">
-                                                    {jr.status === 'pending' && isOwner ? (
-                                                        <div className="flex flex-col gap-2">
-                                                            <Input
-                                                                aria-label="Decision note"
-                                                                placeholder={
-                                                                    lang === 'hi' ? 'नोट (वैकल्पिक)' : 'Note (optional)'
-                                                                }
-                                                                value={decisionNotes[jr.id] ?? ''}
-                                                                onChange={(e) =>
-                                                                    setDecisionNotes((prev) => ({
-                                                                        ...prev,
-                                                                        [jr.id]: e.target.value,
-                                                                    }))
-                                                                }
-                                                            />
-                                                            <div className="flex flex-wrap gap-2">
-                                                                <Button
-                                                                    type="button"
-                                                                    disabled={decidingId === jr.id}
-                                                                    onClick={() => handleDecideJump(jr.id, 'approved')}
-                                                                    className="min-h-10 bg-leaf text-white hover:bg-leaf/90"
-                                                                >
-                                                                    <CheckCircle2 data-icon="inline-start" />
-                                                                    {lang === 'hi' ? 'मंज़ूर' : 'Approve'}
-                                                                </Button>
-                                                                <Button
-                                                                    type="button"
-                                                                    disabled={decidingId === jr.id}
-                                                                    onClick={() => handleDecideJump(jr.id, 'rejected')}
-                                                                    className="min-h-10 bg-cherry text-white hover:bg-cherry/90"
-                                                                >
-                                                                    <XCircle data-icon="inline-start" />
-                                                                    {lang === 'hi' ? 'अस्वीकार' : 'Reject'}
-                                                                </Button>
-                                                            </div>
-                                                        </div>
-                                                    ) : (
-                                                        <span className="text-sm text-muted-foreground">
-                                                            {jr.decision_note ??
-                                                                (jr.status === 'pending'
-                                                                    ? lang === 'hi'
-                                                                        ? 'मालिक देखेंगे'
-                                                                        : 'Owner will decide'
-                                                                    : '—')}
-                                                        </span>
-                                                    )}
+                                                </div>
+                                            ) : (
+                                                <div className="text-base text-muted-foreground">
+                                                    {jr.decision_note ??
+                                                        (jr.status === 'pending'
+                                                            ? lang === 'hi'
+                                                                ? 'मालिक देखेंगे'
+                                                                : 'Owner will decide'
+                                                            : '—')}
+                                                </div>
+                                            )}
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+
+                            <div className="hidden md:block">
+                                <Table className="w-full table-fixed text-base">
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead className="w-[16%] py-3 pl-6">Booking</TableHead>
+                                            <TableHead className="w-[14%] py-3">Score</TableHead>
+                                            <TableHead className="w-[28%] py-3">Reason</TableHead>
+                                            <TableHead className="w-[14%] py-3">Status</TableHead>
+                                            <TableHead className="w-[28%] py-3 pr-6">Decision</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {jump_requests.length === 0 ? (
+                                            <TableRow>
+                                                <TableCell colSpan={5} className="p-0 first:pl-0 last:pr-0">
+                                                    <EmptyState
+                                                        title={lang === 'hi' ? 'कोई अनुरोध नहीं' : 'No jump requests'}
+                                                        description={
+                                                            lang === 'hi'
+                                                                ? 'प्रबंधक के अनुरोध यहाँ दिखेंगे।'
+                                                                : 'Manager requests show up here for the Owner.'
+                                                        }
+                                                    />
                                                 </TableCell>
                                             </TableRow>
-                                        ))
-                                    )}
-                                </TableBody>
-                            </Table>
+                                        ) : (
+                                            jump_requests.map((jr) => (
+                                                <TableRow key={jr.id}>
+                                                    <TableCell className="py-4 pl-6 align-top whitespace-normal">
+                                                        <div className="font-mono text-sm font-medium">
+                                                            {jr.booking?.booking_code ?? `#${jr.booking_id}`}
+                                                        </div>
+                                                        <div className="text-sm text-muted-foreground">
+                                                            {jr.created_at.slice(0, 10)}
+                                                        </div>
+                                                    </TableCell>
+                                                    <TableCell className="py-4 align-top tabular-nums whitespace-normal">
+                                                        <div className="text-sm text-muted-foreground">
+                                                            {jr.booking?.priority_score ?? '—'} pts now
+                                                        </div>
+                                                        <div className="text-lg font-semibold text-leaf">
+                                                            {jr.requested_score} pts
+                                                        </div>
+                                                    </TableCell>
+                                                    <TableCell className="py-4 align-top whitespace-normal">
+                                                        {jr.reason}
+                                                    </TableCell>
+                                                    <TableCell className="py-4 align-top whitespace-normal">
+                                                        <StatusMark tone={statusTone(jr.status)}>
+                                                            {jumpStatusLabel(jr.status, lang)}
+                                                        </StatusMark>
+                                                    </TableCell>
+                                                    <TableCell className="py-4 pr-6 align-top whitespace-normal">
+                                                        {jr.status === 'pending' && isOwner ? (
+                                                            <div className="flex flex-col gap-2">
+                                                                <Input
+                                                                    aria-label="Decision note"
+                                                                    placeholder={
+                                                                        lang === 'hi'
+                                                                            ? 'नोट (वैकल्पिक)'
+                                                                            : 'Note (optional)'
+                                                                    }
+                                                                    value={decisionNotes[jr.id] ?? ''}
+                                                                    onChange={(e) =>
+                                                                        setDecisionNotes((prev) => ({
+                                                                            ...prev,
+                                                                            [jr.id]: e.target.value,
+                                                                        }))
+                                                                    }
+                                                                />
+                                                                <div className="flex flex-wrap gap-2">
+                                                                    <Button
+                                                                        type="button"
+                                                                        disabled={decidingId === jr.id}
+                                                                        onClick={() =>
+                                                                            handleDecideJump(jr.id, 'approved')
+                                                                        }
+                                                                        className="min-h-10 bg-leaf text-white hover:bg-leaf/90"
+                                                                    >
+                                                                        <CheckCircle2 data-icon="inline-start" />
+                                                                        {lang === 'hi' ? 'मंज़ूर' : 'Approve'}
+                                                                    </Button>
+                                                                    <Button
+                                                                        type="button"
+                                                                        disabled={decidingId === jr.id}
+                                                                        onClick={() =>
+                                                                            handleDecideJump(jr.id, 'rejected')
+                                                                        }
+                                                                        className="min-h-10 bg-cherry text-white hover:bg-cherry/90"
+                                                                    >
+                                                                        <XCircle data-icon="inline-start" />
+                                                                        {lang === 'hi' ? 'अस्वीकार' : 'Reject'}
+                                                                    </Button>
+                                                                </div>
+                                                            </div>
+                                                        ) : (
+                                                            <span className="text-sm text-muted-foreground">
+                                                                {jr.decision_note ??
+                                                                    (jr.status === 'pending'
+                                                                        ? lang === 'hi'
+                                                                            ? 'मालिक देखेंगे'
+                                                                            : 'Owner will decide'
+                                                                        : '—')}
+                                                            </span>
+                                                        )}
+                                                    </TableCell>
+                                                </TableRow>
+                                            ))
+                                        )}
+                                    </TableBody>
+                                </Table>
+                            </div>
                         </CardContent>
                     </Card>
                 </div>
@@ -857,85 +1115,166 @@ export default function ScheduleIndex({
                         </CardDescription>
                     </CardHeader>
                     <CardContent className="p-0">
-                        <Table className="w-full table-fixed text-base">
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead className="w-[28%] py-3 pl-6">Service</TableHead>
-                                    <TableHead className="w-[18%] py-3">Rate</TableHead>
-                                    <TableHead className="w-[14%] py-3">Deposit</TableHead>
-                                    <TableHead className="w-[40%] py-3 pr-6">Edit</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {services.map((svc) => (
-                                    <TableRow key={svc.id}>
-                                        <TableCell className="py-4 pl-6 whitespace-normal">
-                                            <div className="font-medium">{svc.name_en}</div>
-                                            <div className="text-sm text-muted-foreground">
+                        <div className="divide-y divide-sage/60 md:hidden">
+                            {services.map((svc) => (
+                                <div key={svc.id} className="space-y-3 p-4 text-base">
+                                    <div className="flex items-start justify-between gap-3">
+                                        <div className="min-w-0">
+                                            <div className="font-semibold text-foreground">{svc.name_en}</div>
+                                            <div className="text-base text-muted-foreground">
                                                 {svc.name_hi}
                                                 {svc.rate_assumed ? ', assumed rate' : ''}
                                             </div>
-                                        </TableCell>
-                                        <TableCell className="py-4 font-medium tabular-nums text-leaf">
-                                            {formatInr(svc.rate_paise)} / {unitLabel(svc.billing_unit, 'en')}
-                                        </TableCell>
-                                        <TableCell className="py-4 text-sm tabular-nums text-muted-foreground">
-                                            {svc.deposit_paise > 0 ? formatInr(svc.deposit_paise) : '—'}
-                                        </TableCell>
-                                        <TableCell className="py-4 pr-6 whitespace-normal">
-                                            {isOwner ? (
-                                                editingRateId === svc.id ? (
-                                                    <div className="flex flex-wrap items-center gap-2">
-                                                        <Input
-                                                            type="number"
-                                                            aria-label="Rate in rupees"
-                                                            value={rateRupees}
-                                                            onChange={(e) => setRateRupees(e.target.value)}
-                                                            className="w-24"
-                                                            placeholder="₹"
-                                                        />
-                                                        <Input
-                                                            aria-label="Reason"
-                                                            value={rateReason}
-                                                            onChange={(e) => setRateReason(e.target.value)}
-                                                            className="w-44"
-                                                            placeholder="Reason (required)"
-                                                        />
-                                                        <Button
-                                                            type="button"
-                                                            disabled={!rateReason.trim()}
-                                                            onClick={() => handleUpdateRate(svc)}
-                                                        >
-                                                            Save
-                                                        </Button>
-                                                        <Button
-                                                            type="button"
-                                                            variant="ghost"
-                                                            onClick={() => setEditingRateId(null)}
-                                                        >
-                                                            Cancel
-                                                        </Button>
-                                                    </div>
-                                                ) : (
+                                        </div>
+                                        <div className="shrink-0 text-right tabular-nums">
+                                            <div className="font-bold text-leaf">
+                                                {formatInr(svc.rate_paise)} / {unitLabel(svc.billing_unit, 'en')}
+                                            </div>
+                                            {svc.deposit_paise > 0 && (
+                                                <div className="text-sm text-muted-foreground">
+                                                    Deposit: {formatInr(svc.deposit_paise)}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+                                    {isOwner ? (
+                                        editingRateId === svc.id ? (
+                                            <div className="flex flex-col gap-2.5 rounded-lg border border-sage bg-background p-3">
+                                                <Input
+                                                    type="number"
+                                                    aria-label="Rate in rupees"
+                                                    value={rateRupees}
+                                                    onChange={(e) => setRateRupees(e.target.value)}
+                                                    className="min-h-12 bg-white text-base"
+                                                    placeholder="₹"
+                                                />
+                                                <Input
+                                                    aria-label="Reason"
+                                                    value={rateReason}
+                                                    onChange={(e) => setRateReason(e.target.value)}
+                                                    className="min-h-12 bg-white text-base"
+                                                    placeholder="Reason (required)"
+                                                />
+                                                <div className="grid grid-cols-2 gap-2">
+                                                    <Button
+                                                        type="button"
+                                                        disabled={!rateReason.trim()}
+                                                        onClick={() => handleUpdateRate(svc)}
+                                                        className="min-h-12 w-full text-base font-bold"
+                                                    >
+                                                        Save
+                                                    </Button>
                                                     <Button
                                                         type="button"
                                                         variant="outline"
-                                                        onClick={() => {
-                                                            setEditingRateId(svc.id);
-                                                            setRateRupees(String(svc.rate_paise / 100));
-                                                        }}
+                                                        onClick={() => setEditingRateId(null)}
+                                                        className="min-h-12 w-full bg-white text-base"
                                                     >
-                                                        Change rate
+                                                        Cancel
                                                     </Button>
-                                                )
-                                            ) : (
-                                                <span className="text-sm text-muted-foreground">Owner only</span>
-                                            )}
-                                        </TableCell>
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                onClick={() => {
+                                                    setEditingRateId(svc.id);
+                                                    setRateRupees(String(svc.rate_paise / 100));
+                                                }}
+                                                className="min-h-12 w-full bg-white text-base font-semibold"
+                                            >
+                                                Change rate
+                                            </Button>
+                                        )
+                                    ) : (
+                                        <div className="text-sm text-muted-foreground">Owner only</div>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+
+                        <div className="hidden md:block">
+                            <Table className="w-full table-fixed text-base">
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead className="w-[28%] py-3 pl-6">Service</TableHead>
+                                        <TableHead className="w-[18%] py-3">Rate</TableHead>
+                                        <TableHead className="w-[14%] py-3">Deposit</TableHead>
+                                        <TableHead className="w-[40%] py-3 pr-6">Edit</TableHead>
                                     </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
+                                </TableHeader>
+                                <TableBody>
+                                    {services.map((svc) => (
+                                        <TableRow key={svc.id}>
+                                            <TableCell className="py-4 pl-6 whitespace-normal">
+                                                <div className="font-medium">{svc.name_en}</div>
+                                                <div className="text-sm text-muted-foreground">
+                                                    {svc.name_hi}
+                                                    {svc.rate_assumed ? ', assumed rate' : ''}
+                                                </div>
+                                            </TableCell>
+                                            <TableCell className="py-4 font-medium tabular-nums text-leaf">
+                                                {formatInr(svc.rate_paise)} / {unitLabel(svc.billing_unit, 'en')}
+                                            </TableCell>
+                                            <TableCell className="py-4 text-sm tabular-nums text-muted-foreground">
+                                                {svc.deposit_paise > 0 ? formatInr(svc.deposit_paise) : '—'}
+                                            </TableCell>
+                                            <TableCell className="py-4 pr-6 whitespace-normal">
+                                                {isOwner ? (
+                                                    editingRateId === svc.id ? (
+                                                        <div className="flex flex-wrap items-center gap-2">
+                                                            <Input
+                                                                type="number"
+                                                                aria-label="Rate in rupees"
+                                                                value={rateRupees}
+                                                                onChange={(e) => setRateRupees(e.target.value)}
+                                                                className="w-24"
+                                                                placeholder="₹"
+                                                            />
+                                                            <Input
+                                                                aria-label="Reason"
+                                                                value={rateReason}
+                                                                onChange={(e) => setRateReason(e.target.value)}
+                                                                className="w-44"
+                                                                placeholder="Reason (required)"
+                                                            />
+                                                            <Button
+                                                                type="button"
+                                                                disabled={!rateReason.trim()}
+                                                                onClick={() => handleUpdateRate(svc)}
+                                                            >
+                                                                Save
+                                                            </Button>
+                                                            <Button
+                                                                type="button"
+                                                                variant="ghost"
+                                                                onClick={() => setEditingRateId(null)}
+                                                            >
+                                                                Cancel
+                                                            </Button>
+                                                        </div>
+                                                    ) : (
+                                                        <Button
+                                                            type="button"
+                                                            variant="outline"
+                                                            onClick={() => {
+                                                                setEditingRateId(svc.id);
+                                                                setRateRupees(String(svc.rate_paise / 100));
+                                                            }}
+                                                        >
+                                                            Change rate
+                                                        </Button>
+                                                    )
+                                                ) : (
+                                                    <span className="text-sm text-muted-foreground">Owner only</span>
+                                                )}
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        </div>
                     </CardContent>
                 </Card>
             )}
@@ -947,43 +1286,68 @@ export default function ScheduleIndex({
                         <CardDescription className="text-base">Entries cannot be edited or removed.</CardDescription>
                     </CardHeader>
                     <CardContent className="p-0">
-                        <Table className="w-full table-fixed text-base">
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead className="w-[20%] py-3 pl-6">Event</TableHead>
-                                    <TableHead className="w-[34%] py-3">Summary</TableHead>
-                                    <TableHead className="w-[28%] py-3">Reason</TableHead>
-                                    <TableHead className="w-[18%] py-3 pr-6">Time</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {audit_logs.length === 0 ? (
-                                    <TableRow>
-                                        <TableCell colSpan={4} className="p-0 first:pl-0 last:pr-0">
-                                            <EmptyState
-                                                title="No entries yet"
-                                                description="Changes will be logged here."
-                                            />
-                                        </TableCell>
-                                    </TableRow>
-                                ) : (
-                                    audit_logs.map((log) => (
-                                        <TableRow key={log.id}>
-                                            <TableCell className="py-4 pl-6 font-mono text-sm whitespace-normal break-words">
+                        <div className="divide-y divide-sage/60 md:hidden">
+                            {audit_logs.length === 0 ? (
+                                <EmptyState title="No entries yet" description="Changes will be logged here." />
+                            ) : (
+                                audit_logs.map((log) => (
+                                    <div key={log.id} className="space-y-1.5 p-4 text-base">
+                                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                            <span className="font-mono text-sm font-semibold break-words text-foreground">
                                                 {log.event}
-                                            </TableCell>
-                                            <TableCell className="py-4 whitespace-normal">{log.summary}</TableCell>
-                                            <TableCell className="py-4 text-sm text-muted-foreground whitespace-normal">
-                                                {log.reason ?? '—'}
-                                            </TableCell>
-                                            <TableCell className="py-4 pr-6 font-mono text-sm text-muted-foreground tabular-nums whitespace-normal">
+                                            </span>
+                                            <span className="font-mono text-sm tabular-nums text-muted-foreground">
                                                 {log.created_at.slice(0, 19).replace('T', ' ')}
+                                            </span>
+                                        </div>
+                                        <div className="text-base text-foreground">{log.summary}</div>
+                                        {log.reason && (
+                                            <div className="text-base text-muted-foreground">Reason: {log.reason}</div>
+                                        )}
+                                    </div>
+                                ))
+                            )}
+                        </div>
+
+                        <div className="hidden md:block">
+                            <Table className="w-full table-fixed text-base">
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead className="w-[20%] py-3 pl-6">Event</TableHead>
+                                        <TableHead className="w-[34%] py-3">Summary</TableHead>
+                                        <TableHead className="w-[28%] py-3">Reason</TableHead>
+                                        <TableHead className="w-[18%] py-3 pr-6">Time</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {audit_logs.length === 0 ? (
+                                        <TableRow>
+                                            <TableCell colSpan={4} className="p-0 first:pl-0 last:pr-0">
+                                                <EmptyState
+                                                    title="No entries yet"
+                                                    description="Changes will be logged here."
+                                                />
                                             </TableCell>
                                         </TableRow>
-                                    ))
-                                )}
-                            </TableBody>
-                        </Table>
+                                    ) : (
+                                        audit_logs.map((log) => (
+                                            <TableRow key={log.id}>
+                                                <TableCell className="py-4 pl-6 font-mono text-sm whitespace-normal break-words">
+                                                    {log.event}
+                                                </TableCell>
+                                                <TableCell className="py-4 whitespace-normal">{log.summary}</TableCell>
+                                                <TableCell className="py-4 text-sm text-muted-foreground whitespace-normal">
+                                                    {log.reason ?? '—'}
+                                                </TableCell>
+                                                <TableCell className="py-4 pr-6 font-mono text-sm text-muted-foreground tabular-nums whitespace-normal">
+                                                    {log.created_at.slice(0, 19).replace('T', ' ')}
+                                                </TableCell>
+                                            </TableRow>
+                                        ))
+                                    )}
+                                </TableBody>
+                            </Table>
+                        </div>
                     </CardContent>
                 </Card>
             )}

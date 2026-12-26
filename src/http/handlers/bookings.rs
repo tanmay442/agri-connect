@@ -56,10 +56,19 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         .get()
         .await?;
 
+    let sarpanch_vid = dharti::sarpanch_village_id(&user).await?;
+
     let farmers = if user.role == UserRole::Farmer {
         Farmer::query()
             .filter(Farmer::user_id.eq(user.id) & Farmer::deleted_at.is_null())
             .with((Farmer::village, Farmer::group, Farmer::fields))
+            .get()
+            .await?
+    } else if let Some(vid) = sarpanch_vid {
+        Farmer::query()
+            .filter(Farmer::village_id.eq(Some(vid)) & Farmer::deleted_at.is_null())
+            .with((Farmer::village, Farmer::group, Farmer::fields))
+            .order_by(Farmer::name.asc())
             .get()
             .await?
     } else {
@@ -71,7 +80,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
             .await?
     };
 
-    let recent_bookings = if user.role == UserRole::Farmer {
+    let recent_bookings = if user.role == UserRole::Farmer || sarpanch_vid.is_some() {
         let my_ids: Vec<u64> = farmers.iter().map(|f| f.id).collect();
         Booking::query()
             .filter(Booking::deleted_at.is_null())
@@ -81,7 +90,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
             .await?
             .into_iter()
             .filter(|b| my_ids.contains(&b.farmer_id))
-            .take(10)
+            .take(15)
             .collect()
     } else {
         Booking::query()
@@ -191,6 +200,7 @@ pub async fn store_group(
         return Err(laravel::abort(403));
     }
 
+    let sarpanch_vid = dharti::sarpanch_village_id(&user).await?;
     let service = RentalService::find_or_fail(input.service_id).await?;
     let batch = str::ulid().to_string();
     let mut created_count = 0usize;
@@ -199,7 +209,19 @@ pub async fn store_group(
         let Ok(farmer) = Farmer::find_or_fail(entry.farmer_id).await else {
             continue;
         };
+        if let Some(vid) = sarpanch_vid
+            && farmer.village_id != Some(vid)
+        {
+            return Err(laravel::abort_with(
+                403,
+                "A Sarpanch can only book for families in their assigned village.",
+            ));
+        }
         let (quoted_rate_paise, group_discount_applied) = compute_rate(&farmer, &service).await?;
+        let today = laravel::time::today();
+        let days_until = (input.preferred_date - today).get_days();
+        let window_closes = Some(days_until.clamp(1, 7));
+        let score = compute_priority_score(1, window_closes, false, false, false, 0, None);
         let code = format!("DH-{}", &str::ulid().to_string()[18..26]);
         create!(Booking {
             ulid: str::ulid(),
@@ -213,7 +235,9 @@ pub async fn store_group(
             preferred_date: input.preferred_date,
             status: "asked",
             source: "sarpanch",
-            priority_score: 0i32,
+            wait_days: 1,
+            window_closes_in_days: window_closes,
+            priority_score: score.effective_score,
             quoted_rate_paise,
             group_discount_applied,
         })

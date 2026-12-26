@@ -48,10 +48,19 @@ pub struct UpdateVillageInput {
 pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
     dharti::ensure_seed_data().await?;
 
+    let sarpanch_vid = dharti::sarpanch_village_id(&user).await?;
+
     let farmers = if user.role == UserRole::Farmer {
         Farmer::query()
             .filter(Farmer::user_id.eq(user.id) & Farmer::deleted_at.is_null())
             .with((Farmer::village, Farmer::group, Farmer::fields))
+            .get()
+            .await?
+    } else if let Some(vid) = sarpanch_vid {
+        Farmer::query()
+            .filter(Farmer::village_id.eq(Some(vid)) & Farmer::deleted_at.is_null())
+            .with((Farmer::village, Farmer::group, Farmer::fields))
+            .order_by(Farmer::name.asc())
             .get()
             .await?
     } else {
@@ -63,17 +72,32 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
             .await?
     };
 
-    let villages = Village::query()
-        .filter(Village::deleted_at.is_null())
-        .order_by(Village::name.asc())
-        .get()
-        .await?;
+    let villages = if let Some(vid) = sarpanch_vid {
+        Village::query()
+            .filter(Village::id.eq(vid) & Village::deleted_at.is_null())
+            .get()
+            .await?
+    } else {
+        Village::query()
+            .filter(Village::deleted_at.is_null())
+            .order_by(Village::name.asc())
+            .get()
+            .await?
+    };
 
-    let groups = FarmerGroup::query()
-        .filter(FarmerGroup::deleted_at.is_null())
-        .order_by(FarmerGroup::name.asc())
-        .get()
-        .await?;
+    let groups = if let Some(vid) = sarpanch_vid {
+        FarmerGroup::query()
+            .filter(FarmerGroup::village_id.eq(Some(vid)) & FarmerGroup::deleted_at.is_null())
+            .order_by(FarmerGroup::name.asc())
+            .get()
+            .await?
+    } else {
+        FarmerGroup::query()
+            .filter(FarmerGroup::deleted_at.is_null())
+            .order_by(FarmerGroup::name.asc())
+            .get()
+            .await?
+    };
 
     Ok(inertia::render(
         "Farmers/Index",

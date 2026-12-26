@@ -34,14 +34,37 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<P
         Vec::new()
     };
 
-    let waiting_bookings = Booking::query()
-        .filter(Booking::status.eq("asked") & Booking::deleted_at.is_null())
-        .with((Booking::farmer, Booking::field, Booking::service))
-        .order_by(Booking::priority_score.desc())
-        .order_by(Booking::created_at.asc())
-        .limit(10)
-        .get()
-        .await?;
+    let sarpanch_vid = dharti::sarpanch_village_id(&user).await?;
+
+    let waiting_bookings = if let Some(vid) = sarpanch_vid {
+        let village_farmer_ids: Vec<u64> = Farmer::query()
+            .filter(Farmer::village_id.eq(Some(vid)) & Farmer::deleted_at.is_null())
+            .get()
+            .await?
+            .into_iter()
+            .map(|f| f.id)
+            .collect();
+        Booking::query()
+            .filter(Booking::status.eq("asked") & Booking::deleted_at.is_null())
+            .with((Booking::farmer, Booking::field, Booking::service))
+            .order_by(Booking::priority_score.desc())
+            .order_by(Booking::created_at.asc())
+            .get()
+            .await?
+            .into_iter()
+            .filter(|b| village_farmer_ids.contains(&b.farmer_id))
+            .take(10)
+            .collect()
+    } else {
+        Booking::query()
+            .filter(Booking::status.eq("asked") & Booking::deleted_at.is_null())
+            .with((Booking::farmer, Booking::field, Booking::service))
+            .order_by(Booking::priority_score.desc())
+            .order_by(Booking::created_at.asc())
+            .limit(10)
+            .get()
+            .await?
+    };
 
     let active_assignments = Assignment::query()
         .filter(Assignment::deleted_at.is_null())
@@ -52,7 +75,14 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<P
         .await?;
 
     let machines_count = Machine::query().filter(Machine::deleted_at.is_null()).count().await?;
-    let farmers_count = Farmer::query().filter(Farmer::deleted_at.is_null()).count().await?;
+    let farmers_count = if let Some(vid) = sarpanch_vid {
+        Farmer::query()
+            .filter(Farmer::village_id.eq(Some(vid)) & Farmer::deleted_at.is_null())
+            .count()
+            .await?
+    } else {
+        Farmer::query().filter(Farmer::deleted_at.is_null()).count().await?
+    };
     let unverified_villages = Village::query()
         .filter(Village::is_verified.eq(false) & Village::deleted_at.is_null())
         .count()

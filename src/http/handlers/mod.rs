@@ -4,6 +4,7 @@ pub mod billing;
 pub mod bookings;
 pub mod farmers;
 pub mod gps;
+pub mod help;
 pub mod home;
 pub mod jobs;
 pub mod maintenance;
