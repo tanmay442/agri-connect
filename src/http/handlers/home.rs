@@ -1,0 +1,82 @@
+use laravel::inertia::{self, Page, props};
+use laravel::prelude::*;
+use serde_json::json;
+
+use crate::actions::dharti;
+use crate::models::{Assignment, AuditLog, Booking, Farmer, Machine, RentalService, User, Village};
+
+pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+    dharti::ensure_seed_data().await?;
+
+    let services = RentalService::query()
+        .filter(RentalService::active.eq(true))
+        .order_by(RentalService::id.asc())
+        .get()
+        .await?;
+
+    let my_farmer = Farmer::query()
+        .filter(Farmer::user_id.eq(user.id) & Farmer::deleted_at.is_null())
+        .with((Farmer::village, Farmer::fields))
+        .first()
+        .await?;
+
+    let my_bookings = if let Some(ref farmer) = my_farmer {
+        Booking::query()
+            .filter(Booking::farmer_id.eq(farmer.id) & Booking::deleted_at.is_null())
+            .with((Booking::service, Booking::field, Booking::assignments))
+            .order_by(Booking::created_at.desc())
+            .limit(10)
+            .get()
+            .await?
+    } else {
+        Vec::new()
+    };
+
+    let waiting_bookings = Booking::query()
+        .filter(Booking::status.eq("asked") & Booking::deleted_at.is_null())
+        .with((Booking::farmer, Booking::field, Booking::service))
+        .order_by(Booking::priority_score.desc())
+        .order_by(Booking::created_at.asc())
+        .limit(10)
+        .get()
+        .await?;
+
+    let active_assignments = Assignment::query()
+        .filter(Assignment::deleted_at.is_null())
+        .with((Assignment::booking, Assignment::machine, Assignment::operator))
+        .order_by(Assignment::starts_at.asc())
+        .limit(10)
+        .get()
+        .await?;
+
+    let machines_count = Machine::query().filter(Machine::deleted_at.is_null()).count().await?;
+    let farmers_count = Farmer::query().filter(Farmer::deleted_at.is_null()).count().await?;
+    let unverified_villages = Village::query()
+        .filter(Village::is_verified.eq(false) & Village::deleted_at.is_null())
+        .count()
+        .await?;
+
+    let recent_audit = AuditLog::query()
+        .order_by(AuditLog::created_at.desc())
+        .limit(10)
+        .get()
+        .await?;
+
+    Ok(inertia::render(
+        "Home",
+        props! {
+            services,
+            my_farmer,
+            my_bookings,
+            waiting_bookings,
+            active_assignments,
+            recent_audit,
+            stats => json!({
+                "machines_count": machines_count,
+                "farmers_count": farmers_count,
+                "waiting_count": waiting_bookings.len(),
+                "unverified_villages": unverified_villages,
+            }),
+        },
+    ))
+}
