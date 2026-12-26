@@ -98,14 +98,14 @@ const STAFF_NAV: NavItem[] = [
         hi: 'मशीन बुकिंग',
         en: 'Book Machine',
         icon: PlusCircle,
-        roles: MANAGERS,
+        roles: ['manager'],
         sections: [
             { section: 'single', hi: 'एकल बुकिंग (4 कदम)', en: 'Single Booking (4 Steps)' },
             {
                 section: 'group',
                 hi: 'सरपंच समूह बुकिंग',
                 en: 'Sarpanch Group Booking',
-                roles: MANAGERS,
+                roles: ['manager'],
             },
         ],
     },
