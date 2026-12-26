@@ -86,6 +86,7 @@ export interface Machine {
     ulid: string;
     code: string;
     name: string;
+    category?: string;
     machine_type: string;
     status: string;
     engine_hours: number;
@@ -372,11 +373,53 @@ export interface FinancialEntry {
     operator?: Operator | null;
 }
 
+export interface OperatorPayRow {
+    id: number;
+    name: string;
+    phone: string;
+    jobs_count: number;
+    total_hours: number;
+    wage_rate_paise: number;
+    payable_paise: number;
+    paid_entries_paise: number;
+}
+
+export interface AppNotification {
+    id: number;
+    ulid: string;
+    user_id: number | null;
+    role_target: string | null;
+    title: string;
+    body: string;
+    category: string;
+    action_url: string | null;
+    read_at: string | null;
+    created_at: string;
+}
+
+export interface OperatorPayRow {
+    id: number;
+    name: string;
+    phone: string;
+    jobs_count: number;
+    total_hours: number;
+    wage_rate_paise: number;
+    payable_paise: number;
+    paid_entries_paise: number;
+}
+
 export interface SharedProps {
     name: string;
     status: string | null;
     auth: {
         user: User | null;
+    };
+    notifications?: {
+        unread_count: number;
+        items: AppNotification[];
+    };
+    flash?: {
+        toast?: string;
     };
     [key: string]: unknown;
 }

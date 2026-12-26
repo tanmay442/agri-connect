@@ -1,5 +1,5 @@
 import { router, usePage } from '@inertiajs/react';
-import { CheckCircle2, FilePlus2, IndianRupee, QrCode, Send } from 'lucide-react';
+import { BellRing, CheckCircle2, FilePlus2, IndianRupee, QrCode, Send } from 'lucide-react';
 import { useState } from 'react';
 import { DatePicker } from '@/components/DatePicker';
 import { StatusMark, statusLabel, statusTone } from '@/components/StatusMark';
@@ -137,6 +137,10 @@ export default function BillingIndex({ bills, summary }: Props) {
         );
     };
 
+    const handleSendReminder = (billId: number) => {
+        router.post(`/billing/${billId}/remind`, {}, { preserveScroll: true });
+    };
+
     const allSettled = bills.length > 0 && summary.total_outstanding_paise === 0;
 
     return (
@@ -144,8 +148,8 @@ export default function BillingIndex({ bills, summary }: Props) {
             title={lang === 'hi' ? 'खाता व बिलिंग (0% GST)' : 'Khata & Billing (0% GST)'}
             subtitle={
                 lang === 'hi'
-                    ? 'कृषि मशीनरी किराये पर 0% GST — नकद, UPI QR, या फसल बाद भुगतान व सुधार लाइनें'
-                    : '0% GST on farm machinery hire. Pay by cash or UPI QR; corrections are added as new lines.'
+                    ? '0% GST बिल — नकद, UPI QR या फसल बाद भुगतान।'
+                    : '0% GST farm machinery bills via cash, UPI QR, or khata.'
             }
             lang={lang}
             onLangChange={setLang}
@@ -155,7 +159,7 @@ export default function BillingIndex({ bills, summary }: Props) {
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                     <Card>
                         <CardHeader className="pb-2">
-                            <CardDescription className="text-sm font-medium text-muted-foreground">
+                            <CardDescription className="text-base font-medium text-muted-foreground">
                                 {lang === 'hi' ? 'कुल बिल राशि' : 'Total Billed (0% GST)'}
                             </CardDescription>
                             <CardTitle className="text-3xl font-bold text-foreground tabular-nums">
@@ -165,7 +169,7 @@ export default function BillingIndex({ bills, summary }: Props) {
                     </Card>
                     <Card>
                         <CardHeader className="pb-2">
-                            <CardDescription className="text-sm font-medium text-muted-foreground">
+                            <CardDescription className="text-base font-medium text-muted-foreground">
                                 {lang === 'hi' ? 'प्राप्त भुगतान' : 'Collected (Cash / UPI)'}
                             </CardDescription>
                             <CardTitle className="text-3xl font-bold text-leaf tabular-nums">
@@ -175,7 +179,7 @@ export default function BillingIndex({ bills, summary }: Props) {
                     </Card>
                     <Card>
                         <CardHeader className="pb-2">
-                            <CardDescription className="text-sm font-medium text-muted-foreground">
+                            <CardDescription className="text-base font-medium text-muted-foreground">
                                 {lang === 'hi' ? 'बाकी खाता' : 'Outstanding Khata'}
                             </CardDescription>
                             <CardTitle className="text-3xl font-bold text-cherry tabular-nums">
@@ -210,10 +214,10 @@ export default function BillingIndex({ bills, summary }: Props) {
                         <CardTitle className="text-lg font-bold text-foreground">
                             {lang === 'hi' ? 'बिल व खाता बही' : 'Bills & Khata Ledger'}
                         </CardTitle>
-                        <CardDescription className="text-sm text-muted-foreground">
+                        <CardDescription className="text-base text-muted-foreground">
                             {lang === 'hi'
-                                ? 'भेजा गया बिल कभी बदला नहीं जाता। सुधार नई लाइन के रूप में कारण सहित जुड़ता है।'
-                                : 'Sent bills are never edited. Corrections are added as new adjustment lines with a reason.'}
+                                ? 'भेजा गया बिल बदला नहीं जाता; सुधार नई लाइन में जुड़ता है।'
+                                : 'Sent bills are immutable; corrections append as new lines.'}
                         </CardDescription>
                     </CardHeader>
                     <CardContent className="p-0">
@@ -342,6 +346,17 @@ export default function BillingIndex({ bills, summary }: Props) {
                                                     >
                                                         <IndianRupee className="size-5" />
                                                         <span>Record Pay</span>
+                                                    </Button>
+                                                )}
+                                                {canManage && due > 0 && (
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        onClick={() => handleSendReminder(bill.id)}
+                                                        className="min-h-12 w-full bg-white text-base font-semibold"
+                                                    >
+                                                        <BellRing className="size-5" />
+                                                        <span>Send Reminder</span>
                                                     </Button>
                                                 )}
                                                 {canManage && (
@@ -550,7 +565,7 @@ export default function BillingIndex({ bills, summary }: Props) {
                                                             {bill.farmer?.name ?? 'Farmer'}
                                                         </div>
                                                         {bill.promised_pay_date && (
-                                                            <div className="text-xs text-muted-foreground">
+                                                            <div className="text-sm text-muted-foreground">
                                                                 Promised: {bill.promised_pay_date}
                                                             </div>
                                                         )}
@@ -560,11 +575,11 @@ export default function BillingIndex({ bills, summary }: Props) {
                                                             {bill.billed_quantity.toFixed(2)} {bill.billing_unit} ×{' '}
                                                             {formatInr(bill.rate_paise)}
                                                         </div>
-                                                        <div className="text-xs text-muted-foreground">
+                                                        <div className="text-sm text-muted-foreground">
                                                             GST: ₹0 (Exempt)
                                                         </div>
                                                         {bill.adjustments && bill.adjustments.length > 0 && (
-                                                            <div className="mt-1 space-y-0.5 text-xs text-muted-foreground">
+                                                            <div className="mt-1 space-y-0.5 text-sm text-muted-foreground">
                                                                 {bill.adjustments.map((adj) => (
                                                                     <div key={adj.id}>
                                                                         Adj {adj.delta_paise >= 0 ? '+' : ''}
@@ -653,6 +668,18 @@ export default function BillingIndex({ bills, summary }: Props) {
                                                                 >
                                                                     <IndianRupee className="size-4" />
                                                                     <span>Record Pay</span>
+                                                                </Button>
+                                                            )}
+                                                            {canManage && due > 0 && (
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="outline"
+                                                                    size="sm"
+                                                                    onClick={() => handleSendReminder(bill.id)}
+                                                                    className="bg-white"
+                                                                >
+                                                                    <BellRing className="size-4" />
+                                                                    <span>Send Reminder</span>
                                                                 </Button>
                                                             )}
                                                             {canManage && (

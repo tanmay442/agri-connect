@@ -16,5 +16,5 @@ pub use operations::{
     build_upi_uri,
 };
 pub use phase3::{FinancialEntry, IntakeItem, VoiceSession};
-pub use phase4::{MaintenanceTicket, SparePart, ToolLoan, polygon_area_sq_m};
+pub use phase4::{AppNotification, MaintenanceTicket, SparePart, ToolLoan, polygon_area_sq_m};
 pub use user::{User, UserFactory, UserRole};

@@ -37,7 +37,7 @@ export function DatePicker({ id, value, onChange, placeholder = 'Pick a date', d
                         variant="outline"
                         disabled={disabled}
                         className={cn(
-                            'w-full justify-between font-normal',
+                            'min-h-12 w-full justify-between bg-white text-base font-normal',
                             !selected && 'text-muted-foreground',
                             className,
                         )}
@@ -92,7 +92,7 @@ export function DateTimePicker({ id, value, onChange, disabled }: DateTimePicker
                 disabled={disabled}
                 step={300}
                 onChange={(event) => onChange(`${date || format(new Date(), 'yyyy-MM-dd')}T${event.target.value}`)}
-                className="w-32 shrink-0 [&::-webkit-calendar-picker-indicator]:hidden"
+                className="min-h-12 w-32 shrink-0 bg-white text-base [&::-webkit-calendar-picker-indicator]:hidden"
             />
         </div>
     );

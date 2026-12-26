@@ -2,8 +2,8 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    auth, baarish, billing, bookings, farmers, gps, help, home, jobs, maintenance, owner_dashboard, schedule, tools,
-    voice,
+    auth, baarish, billing, bookings, farmers, gps, help, home, jobs, maintenance, notifications, owner_dashboard,
+    schedule, tools, voice,
 };
 
 pub fn routes(route: &mut Router) {
@@ -23,6 +23,8 @@ pub fn routes(route: &mut Router) {
         route.get("/home", home::show);
         route.get("/help", help::show);
         route.post("/help/callback", help::request_callback);
+        route.post("/notifications/read-all", notifications::mark_all_read);
+        route.post("/notifications/{app_notification}/read", notifications::mark_read);
 
         // Visual booking & Sarpanch group booking
         route.redirect("/book", "/bookings");
@@ -49,12 +51,14 @@ pub fn routes(route: &mut Router) {
         route.post("/jobs/start", jobs::start);
         route.post("/jobs/fuel", jobs::log_fuel);
         route.post("/jobs/{field_job}/complete", jobs::complete);
+        route.post("/jobs/{field_job}/straw-reaper", jobs::book_straw_reaper);
 
-        // Phase 2: Khata billing (0% GST, manual cash/UPI + QR, immutable adjustments)
+        // Phase 2: Khata billing (0% GST, manual cash/UPI + QR, immutable adjustments, reminders)
         route.get("/billing", billing::index);
         route.post("/billing/{bill}/send", billing::send_bill);
         route.post("/billing/{bill}/payments", billing::record_payment);
         route.post("/billing/{bill}/adjustments", billing::add_adjustment);
+        route.post("/billing/{bill}/remind", billing::send_reminder);
 
         // Phase 2: Baarish Mode (scheduler replan + AI explainer + human approval)
         route.get("/baarish", baarish::index);

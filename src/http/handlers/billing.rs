@@ -305,3 +305,82 @@ pub async fn add_adjustment(
     let _ = inertia::flash("toast", format!("Correction line added to bill {}", bill.bill_number));
     Ok(redirect!(index))
 }
+
+/// 1-tap Khata payment reminder (in-app notification + Telegram if farmer is linked).
+pub async fn send_reminder(
+    Authenticated(user): Authenticated<User>,
+    bill: Bill,
+) -> laravel::Result<Redirect> {
+    if !user.role.can_schedule() {
+        return Err(laravel::abort(403));
+    }
+
+    let remaining = (bill.total_paise - bill.paid_paise).max(0);
+    if remaining == 0 {
+        let _ = inertia::flash("toast", format!("Bill {} is already fully paid.", bill.bill_number));
+        return Ok(redirect!(index));
+    }
+
+    let farmer = Farmer::find(bill.farmer_id).await?;
+    let farmer_name = farmer
+        .as_ref()
+        .map(|f| f.name.as_str())
+        .unwrap_or("Kisan");
+    let due_rupees = remaining / 100;
+    let promised = bill
+        .promised_pay_date
+        .map(|d| format!(" (promised date: {d})"))
+        .unwrap_or_default();
+
+    let reminder_hi = format!(
+        "नमस्ते {farmer_name} जी, धरती एग्री रेंटल्स बिल {} में ₹{due_rupees} बकाया है (0% GST)। कृपया नकद या UPI QR से भुगतान करें।",
+        bill.bill_number
+    );
+
+    if let Some(ref f) = farmer {
+        let _ = dharti::notify(
+            f.user_id,
+            None,
+            "billing",
+            format!("Payment reminder: {} (₹{due_rupees} due)", bill.bill_number),
+            &reminder_hi,
+            Some("/billing"),
+        )
+        .await;
+
+        if let (Some(chat_id), Ok(token)) = (f.telegram_chat_id, std::env::var("TELEGRAM_BOT_TOKEN"))
+            && !token.trim().is_empty()
+            && let Ok(client) = reqwest::Client::builder()
+                .timeout(std::time::Duration::from_secs(6))
+                .build()
+        {
+            let _ = client
+                .post(format!("https://api.telegram.org/bot{}/sendMessage", token.trim()))
+                .json(&json!({ "chat_id": chat_id, "text": reminder_hi }))
+                .send()
+                .await;
+        }
+    }
+
+    dharti::record_audit(
+        Some(user.id),
+        "user",
+        "bill.reminder_sent",
+        "bill",
+        bill.id.to_string(),
+        format!(
+            "Sent Khata payment reminder to {farmer_name} for {} (₹{due_rupees} due){promised}",
+            bill.bill_number
+        ),
+        None,
+        None,
+        Some(json!({ "remaining_paise": remaining })),
+    )
+    .await?;
+
+    let _ = inertia::flash(
+        "toast",
+        format!("Payment reminder sent to {farmer_name} for {} (₹{due_rupees} due)", bill.bill_number),
+    );
+    Ok(redirect!(index))
+}

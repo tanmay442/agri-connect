@@ -15,7 +15,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useSection } from '@/hooks/use-section';
 import { AgriShell } from '@/layouts/AgriShell';
-import { formatInr, type FinancialEntry, type Machine, type Operator, type SharedProps } from '@/types';
+import {
+    formatInr,
+    type FinancialEntry,
+    type Machine,
+    type Operator,
+    type OperatorPayRow,
+    type SharedProps,
+} from '@/types';
 
 interface MachineFinanceRow {
     code: string;
@@ -45,6 +52,7 @@ interface Props {
     };
     machine_rows: MachineFinanceRow[];
     village_dues: VillageDueRow[];
+    operator_pay: OperatorPayRow[];
     entries: FinancialEntry[];
     machines: Machine[];
     operators: Operator[];
@@ -90,6 +98,7 @@ export default function OwnerDashboard({
     summary,
     machine_rows,
     village_dues,
+    operator_pay,
     entries,
     machines,
     operators,
@@ -161,7 +170,7 @@ export default function OwnerDashboard({
     return (
         <AgriShell
             title={pageTitle}
-            subtitle={`${PERIOD_LABEL[period]} · income vs cost per machine, fleet use, khata dues and SMAM subsidies`}
+            subtitle={`${PERIOD_LABEL[period]} · machine P&L, fleet hours, village dues, and subsidies.`}
             lang={lang}
             onLangChange={setLang}
             actions={
@@ -324,8 +333,8 @@ export default function OwnerDashboard({
                 <Card>
                     <CardHeader>
                         <CardTitle className="text-lg">Outstanding Khata by Village</CardTitle>
-                        <CardDescription>
-                            Grouped by village so the manager can plan cash/UPI collection runs.
+                        <CardDescription className="text-base">
+                            Grouped by village for cash and UPI collection runs.
                         </CardDescription>
                     </CardHeader>
                     <CardContent className="p-0">
@@ -362,9 +371,7 @@ export default function OwnerDashboard({
                     {isOwner && (
                         <Card>
                             <CardHeader>
-                                <CardTitle className="text-lg">
-                                    Record Operator Pay, Tractor EMI, or 40% Harvester Subsidy Claim
-                                </CardTitle>
+                                <CardTitle className="text-lg">Record EMI, Operator Pay, or Subsidy</CardTitle>
                             </CardHeader>
                             <CardContent>
                                 <form onSubmit={handleStoreEntry} className="space-y-4">
@@ -491,7 +498,7 @@ export default function OwnerDashboard({
                             {entries.length === 0 ? (
                                 <EmptyState
                                     title="No entries yet"
-                                    description="Record tractor EMIs, operator pay, or 40% SMAM harvester subsidy claims above."
+                                    description="Add tractor EMIs, operator pay, or subsidy claims above."
                                 />
                             ) : (
                                 <Table className="w-full table-fixed">
@@ -511,7 +518,7 @@ export default function OwnerDashboard({
                                                     <div className="font-semibold">
                                                         {ENTRY_TYPE_LABEL[e.entry_type] ?? e.entry_type}
                                                     </div>
-                                                    <div className="text-xs text-muted-foreground">{e.entry_date}</div>
+                                                    <div className="text-sm text-muted-foreground">{e.entry_date}</div>
                                                 </TableCell>
                                                 <TableCell className="font-medium">
                                                     {e.title}
@@ -539,6 +546,101 @@ export default function OwnerDashboard({
                                         ))}
                                     </TableBody>
                                 </Table>
+                            )}
+                        </CardContent>
+                    </Card>
+
+                    <Card>
+                        <CardHeader>
+                            <CardTitle className="text-lg">Operator Hours & Pay</CardTitle>
+                            <CardDescription className="text-base">
+                                Engine hours logged per operator at ₹250/hr versus recorded payouts.
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent className="p-0">
+                            {operator_pay.length === 0 ? (
+                                <EmptyState
+                                    title="No active operators"
+                                    description="Operator hours and wages appear once jobs are logged."
+                                />
+                            ) : (
+                                <>
+                                    <div className="divide-y divide-sage/60 md:hidden">
+                                        {operator_pay.map((op) => (
+                                            <div key={op.id} className="space-y-3 p-4 text-base">
+                                                <div className="flex items-start justify-between gap-3">
+                                                    <div className="min-w-0">
+                                                        <div className="font-semibold text-foreground">{op.name}</div>
+                                                        <div className="font-mono text-base text-muted-foreground">
+                                                            {op.phone}
+                                                        </div>
+                                                    </div>
+                                                    <div className="shrink-0 text-right tabular-nums">
+                                                        <div className="font-bold text-foreground">
+                                                            {op.total_hours.toFixed(1)} h
+                                                        </div>
+                                                        <div className="text-base text-muted-foreground">
+                                                            {op.jobs_count} jobs
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                                <div className="grid grid-cols-2 gap-2 rounded-md bg-background p-3 text-base tabular-nums">
+                                                    <div>
+                                                        <div className="text-base text-muted-foreground">
+                                                            Payable (₹250/hr)
+                                                        </div>
+                                                        <div className="font-bold text-foreground">
+                                                            {formatInr(op.payable_paise)}
+                                                        </div>
+                                                    </div>
+                                                    <div>
+                                                        <div className="text-base text-muted-foreground">
+                                                            Recorded Paid
+                                                        </div>
+                                                        <div className="font-bold text-leaf">
+                                                            {formatInr(op.paid_entries_paise)}
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+
+                                    <div className="hidden md:block">
+                                        <Table className="w-full table-fixed text-base">
+                                            <TableHeader>
+                                                <TableRow>
+                                                    <TableHead className="w-[22%] pl-6">Operator</TableHead>
+                                                    <TableHead className="w-[16%]">Phone</TableHead>
+                                                    <TableHead className="w-[10%]">Jobs</TableHead>
+                                                    <TableHead className="w-[14%]">Engine Hrs</TableHead>
+                                                    <TableHead className="w-[19%]">Payable (₹250/hr)</TableHead>
+                                                    <TableHead className="w-[19%] pr-6">Recorded Payouts</TableHead>
+                                                </TableRow>
+                                            </TableHeader>
+                                            <TableBody>
+                                                {operator_pay.map((op) => (
+                                                    <TableRow key={op.id}>
+                                                        <TableCell className="pl-6 font-semibold">{op.name}</TableCell>
+                                                        <TableCell className="font-mono text-base text-muted-foreground">
+                                                            {op.phone}
+                                                        </TableCell>
+                                                        <TableCell className="tabular-nums">{op.jobs_count}</TableCell>
+                                                        <TableCell className="tabular-nums">
+                                                            {op.total_hours.toFixed(1)} h
+                                                        </TableCell>
+                                                        <TableCell className="font-bold tabular-nums">
+                                                            {formatInr(op.payable_paise)}
+                                                        </TableCell>
+                                                        <TableCell className="pr-6 font-bold tabular-nums text-leaf">
+                                                            {formatInr(op.paid_entries_paise)}
+                                                        </TableCell>
+                                                    </TableRow>
+                                                ))}
+                                            </TableBody>
+                                        </Table>
+                                    </div>
+                                </>
                             )}
                         </CardContent>
                     </Card>

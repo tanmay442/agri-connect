@@ -32,6 +32,18 @@ struct VillageDueRow {
     dues_paise: i64,
 }
 
+#[derive(Serialize)]
+struct OperatorPayRow {
+    id: u64,
+    name: String,
+    phone: String,
+    jobs_count: usize,
+    total_hours: f64,
+    wage_rate_paise: i64,
+    payable_paise: i64,
+    paid_entries_paise: i64,
+}
+
 #[laravel::input]
 #[validate(authenticated)]
 pub struct StoreFinancialEntryInput {
@@ -65,7 +77,8 @@ pub async fn index(
         _ => "season",
     };
 
-    let (summary, machine_rows, village_dues, entries, machines, operators) = build_financial_snapshot(period).await?;
+    let (summary, machine_rows, village_dues, operator_pay, entries, machines, operators) =
+        build_financial_snapshot(period).await?;
 
     Ok(inertia::render(
         "Dashboard/Owner",
@@ -74,6 +87,7 @@ pub async fn index(
             summary,
             machine_rows,
             village_dues,
+            operator_pay,
             entries,
             machines,
             operators,
@@ -150,7 +164,7 @@ pub async fn export_csv(
         return Err(laravel::abort(403));
     }
     let period = query.period.as_deref().unwrap_or("season");
-    let (_summary, machine_rows, village_dues, entries, _machines, _operators) =
+    let (_summary, machine_rows, village_dues, _operator_pay, entries, _machines, _operators) =
         build_financial_snapshot(period).await?;
 
     let mut csv = String::from("Section,CodeOrVillage,NameOrTitle,IncomeINR,CostOrDueINR,BusyHours,IdleHours,Status\n");
@@ -193,12 +207,14 @@ pub async fn export_csv(
         .into_response())
 }
 
+#[allow(clippy::type_complexity)]
 async fn build_financial_snapshot(
     period: &str,
 ) -> laravel::Result<(
     serde_json::Value,
     Vec<MachineFinanceRow>,
     Vec<VillageDueRow>,
+    Vec<OperatorPayRow>,
     Vec<FinancialEntry>,
     Vec<Machine>,
     Vec<Operator>,
@@ -319,5 +335,36 @@ async fn build_financial_snapshot(
         "total_subsidy_paise": total_subsidy_paise,
     });
 
-    Ok((summary, machine_rows, village_dues, entries, machines, operators))
+    const OPERATOR_WAGE_PAISE_PER_HR: i64 = 25_000;
+    let operator_pay: Vec<OperatorPayRow> = operators
+        .iter()
+        .map(|op| {
+            let op_jobs: Vec<&FieldJob> = jobs.iter().filter(|j| j.operator_id == Some(op.id)).collect();
+            let total_hours: f64 = op_jobs
+                .iter()
+                .map(|j| match (j.start_hour_meter, j.end_hour_meter) {
+                    (Some(s), Some(e)) => (e - s).max(0.5),
+                    _ => 2.0,
+                })
+                .sum();
+            let payable_paise = (total_hours * OPERATOR_WAGE_PAISE_PER_HR as f64).round() as i64;
+            let paid_entries_paise: i64 = entries
+                .iter()
+                .filter(|e| e.operator_id == Some(op.id) && e.entry_type == "operator_pay")
+                .map(|e| e.amount_paise)
+                .sum();
+            OperatorPayRow {
+                id: op.id,
+                name: op.name.clone(),
+                phone: op.phone.clone(),
+                jobs_count: op_jobs.len(),
+                total_hours: (total_hours * 10.0).round() / 10.0,
+                wage_rate_paise: OPERATOR_WAGE_PAISE_PER_HR,
+                payable_paise,
+                paid_entries_paise,
+            }
+        })
+        .collect();
+
+    Ok((summary, machine_rows, village_dues, operator_pay, entries, machines, operators))
 }

@@ -22,6 +22,7 @@ import {
 import type { CSSProperties, ReactNode } from 'react';
 import { useState } from 'react';
 import { DhartiLogo } from '@/components/DhartiLogo';
+import { NotificationBell } from '@/components/NotificationBell';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -316,7 +317,8 @@ export function AgriShell({
                             </div>
                         </Link>
 
-                        <div className="flex shrink-0 items-center gap-1.5">
+                        <div className="flex shrink-0 items-center gap-1">
+                            <NotificationBell lang={lang} variant="on-dark" />
                             {user?.role === 'mechanic' && (
                                 <Link
                                     href="/help"
@@ -546,21 +548,24 @@ export function AgriShell({
             </Sidebar>
 
             <SidebarInset className="min-w-0">
-                <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-sage bg-card px-4 md:px-6">
-                    <SidebarTrigger className="size-10" />
-                    <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-base">
-                        <span className="truncate font-semibold">
-                            {activeItem ? (lang === 'hi' ? activeItem.hi : activeItem.en) : brand}
-                        </span>
-                        {activeSectionLabel && (
-                            <>
-                                <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-                                <span className="truncate text-muted-foreground">
-                                    {lang === 'hi' ? activeSectionLabel.hi : activeSectionLabel.en}
-                                </span>
-                            </>
-                        )}
-                    </nav>
+                <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-sage bg-card px-4 md:px-6">
+                    <div className="flex min-w-0 items-center gap-3">
+                        <SidebarTrigger className="size-10" />
+                        <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-base">
+                            <span className="truncate font-semibold">
+                                {activeItem ? (lang === 'hi' ? activeItem.hi : activeItem.en) : brand}
+                            </span>
+                            {activeSectionLabel && (
+                                <>
+                                    <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                                    <span className="truncate text-muted-foreground">
+                                        {lang === 'hi' ? activeSectionLabel.hi : activeSectionLabel.en}
+                                    </span>
+                                </>
+                            )}
+                        </nav>
+                    </div>
+                    <NotificationBell lang={lang} variant="on-light" />
                 </header>
 
                 <div className="halftone border-b border-sage px-6 py-7 md:px-10">

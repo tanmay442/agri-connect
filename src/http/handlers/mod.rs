@@ -8,6 +8,7 @@ pub mod help;
 pub mod home;
 pub mod jobs;
 pub mod maintenance;
+pub mod notifications;
 pub mod owner_dashboard;
 pub mod schedule;
 pub mod tools;

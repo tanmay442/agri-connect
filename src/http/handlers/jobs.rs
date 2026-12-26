@@ -7,7 +7,7 @@ use serde_json::json;
 use crate::actions::dharti;
 use crate::models::{
     Assignment, Bill, Booking, Farmer, Field, FieldJob, FuelLog, Machine, RentalService, User, build_upi_uri,
-    sq_m_to_acres,
+    compute_priority_score, sq_m_to_acres,
 };
 
 #[laravel::input]
@@ -34,6 +34,7 @@ pub struct LogFuelInput {
 pub struct CompleteJobInput {
     pub end_hour_meter: f64,
     pub end_photo_url: Option<String>,
+    pub end_photo_data: Option<String>,
     pub confirmed_acres: Option<f64>,
     pub farmer_confirmed_area: Option<bool>,
     pub operator_confirmed_area: Option<bool>,
@@ -250,10 +251,16 @@ pub async fn complete(
     let start_h = field_job.start_hour_meter.unwrap_or(input.end_hour_meter);
     let hours_worked = (input.end_hour_meter - start_h).max(0.5);
 
+    let saved_photo_url = if let Some(ref data_url) = input.end_photo_data {
+        save_job_photo(&field_job.ulid.to_string(), data_url)
+    } else {
+        input.end_photo_url.clone()
+    };
+
     update!(field_job {
         status: "completed",
         end_hour_meter: Some(input.end_hour_meter),
-        end_photo_url: input.end_photo_url.as_deref(),
+        end_photo_url: saved_photo_url.as_deref(),
         confirmed_acres: input.confirmed_acres.or(field_job.estimated_acres),
         farmer_confirmed_area: input.farmer_confirmed_area.unwrap_or(false),
         operator_confirmed_area: input.operator_confirmed_area.unwrap_or(true),
@@ -310,9 +317,24 @@ pub async fn complete(
     .await?;
 
     // Update farmer dues immediately so khata reflects the new balance.
-    if let Some(mut farmer) = Farmer::find(booking.farmer_id).await? {
+    let farmer_opt = Farmer::find(booking.farmer_id).await?;
+    if let Some(mut farmer) = farmer_opt.clone() {
         let new_dues = farmer.dues_paise + bill.total_paise;
         update!(farmer { dues_paise: new_dues }).await?;
+    }
+
+    let is_harvester = service.slug.contains("harvester") || machine.category == "harvester";
+    if is_harvester {
+        let farmer_user_id = farmer_opt.as_ref().and_then(|f| f.user_id);
+        let _ = dharti::notify(
+            farmer_user_id,
+            Some("manager"),
+            "job",
+            format!("Harvest done ({}) — book Straw Reaper next", booking.booking_code),
+            "Schedule a Straw Reaper (₹1,500/acre) to clear stubble safely and protect Kisan Samman Nidhi & MSP eligibility.",
+            Some("/jobs"),
+        )
+        .await;
     }
 
     dharti::record_audit(
@@ -333,7 +355,160 @@ pub async fn complete(
 
     let _ = inertia::flash(
         "toast",
-        format!("Job completed — bill {} generated (0% GST)", bill.bill_number),
+        if is_harvester {
+            format!(
+                "Harvest completed — bill {} created. Tap 'Book Straw Reaper' for stubble follow-up!",
+                bill.bill_number
+            )
+        } else {
+            format!("Job completed — bill {} generated (0% GST)", bill.bill_number)
+        },
     );
     Ok(redirect!(index))
+}
+
+/// 1-tap Straw Reaper follow-up booking after a Combine Harvester job completes (Scene 5).
+pub async fn book_straw_reaper(
+    Authenticated(user): Authenticated<User>,
+    field_job: FieldJob,
+) -> laravel::Result<Redirect> {
+    if !user.role.is_staff() {
+        return Err(laravel::abort(403));
+    }
+
+    let orig_booking = Booking::find_or_fail(field_job.booking_id).await?;
+    let Some(straw_reaper) =
+        RentalService::first_where(RentalService::slug.eq("straw_reaper") & RentalService::active.eq(true)).await?
+    else {
+        let _ = inertia::flash("toast", "Straw Reaper service is not active.");
+        return Ok(redirect!(index));
+    };
+
+    let tomorrow = laravel::time::today()
+        .tomorrow()
+        .unwrap_or_else(|_| laravel::time::today());
+    let follow_note = format!("Post-harvest Straw Reaper follow-up for {}", orig_booking.booking_code);
+
+    // Idempotent check: don't create duplicate follow-up for the same harvest booking
+    if Booking::first_where(
+        Booking::farmer_id.eq(orig_booking.farmer_id)
+            & Booking::service_id.eq(straw_reaper.id)
+            & Booking::notes.eq(follow_note.as_str())
+            & Booking::deleted_at.is_null(),
+    )
+    .await?
+    .is_some()
+    {
+        let _ = inertia::flash("toast", "Straw Reaper follow-up is already scheduled.");
+        return Ok(redirect!(index));
+    }
+
+    let score = compute_priority_score(1, Some(2), false, false, false, 0, None);
+    let ulid = str::ulid();
+    let code = format!("DH-{}", ulid.to_string()[18..26].to_uppercase());
+
+    let follow_booking = create!(Booking {
+        ulid,
+        booking_code: &code,
+        farmer_id: orig_booking.farmer_id,
+        field_id: orig_booking.field_id,
+        service_id: straw_reaper.id,
+        requested_by_user_id: Some(user.id),
+        crop: orig_booking.crop.as_deref().or(Some("Wheat")),
+        preferred_date: tomorrow,
+        status: "asked",
+        source: "post_harvest",
+        wait_days: 1,
+        window_closes_in_days: Some(2),
+        priority_score: score.effective_score,
+        quoted_rate_paise: straw_reaper.rate_paise,
+        notes: Some(&follow_note),
+    })
+    .await?;
+
+    if let Some(farmer) = Farmer::find(orig_booking.farmer_id).await? {
+        let _ = dharti::notify(
+            farmer.user_id,
+            None,
+            "schedule",
+            format!("Straw Reaper booked ({})", follow_booking.booking_code),
+            format!(
+                "Follow-up Straw Reaper scheduled for {} at ₹{}/acre (0% GST).",
+                tomorrow,
+                straw_reaper.rate_paise / 100
+            ),
+            Some("/bookings"),
+        )
+        .await;
+    }
+
+    dharti::record_audit(
+        Some(user.id),
+        "user",
+        "booking.straw_reaper_followup",
+        "booking",
+        follow_booking.id.to_string(),
+        format!(
+            "Created Straw Reaper follow-up {} after harvest {}",
+            follow_booking.booking_code, orig_booking.booking_code
+        ),
+        None,
+        None,
+        Some(json!({ "orig_booking_id": orig_booking.id })),
+    )
+    .await?;
+
+    let _ = inertia::flash(
+        "toast",
+        format!("Straw Reaper follow-up booked ({}) for {}", follow_booking.booking_code, tomorrow),
+    );
+    Ok(redirect!(index))
+}
+
+fn save_job_photo(ulid: &str, data_url: &str) -> Option<String> {
+    let trimmed = data_url.trim();
+    let (header, b64) = trimmed.split_once(',')?;
+    if !header.starts_with("data:image/") || !header.ends_with(";base64") {
+        return None;
+    }
+    let ext = if header.contains("png") {
+        "png"
+    } else if header.contains("webp") {
+        "webp"
+    } else {
+        "jpg"
+    };
+    let bytes = decode_base64(b64)?;
+    if bytes.is_empty() || bytes.len() > 5 * 1024 * 1024 {
+        return None;
+    }
+    let dir = std::path::Path::new("public/uploads/jobs");
+    std::fs::create_dir_all(dir).ok()?;
+    let filename = format!("{ulid}.{ext}");
+    std::fs::write(dir.join(&filename), bytes).ok()?;
+    Some(format!("/uploads/jobs/{filename}"))
+}
+
+fn decode_base64(input: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(input.len() * 3 / 4);
+    let mut buf = 0u32;
+    let mut bits = 0u8;
+    for byte in input.bytes() {
+        let val = match byte {
+            b'A'..=b'Z' => byte - b'A',
+            b'a'..=b'z' => byte - b'a' + 26,
+            b'0'..=b'9' => byte - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            b'=' | b'\n' | b'\r' | b' ' => continue,
+            _ => return None,
+        };
+        buf = (buf << 6) | (val as u32);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push(((buf >> bits) & 0xff) as u8);
+        }
+    }
+    Some(out)
 }

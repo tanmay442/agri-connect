@@ -46,24 +46,24 @@ type Section = (typeof SECTIONS)[number];
 
 const SECTION_COPY: Record<Section, { hi: [string, string]; en: [string, string] }> = {
     queue: {
-        hi: ['निष्पक्ष कतार', 'अंकों के आधार पर क्रम, और मशीन व ऑपरेटर का पक्का स्लॉट'],
-        en: ['Fair queue', 'Waiting bookings ranked by score, with overlap-blocked machine and operator slots'],
+        hi: ['निष्पक्ष कतार', 'अंकों के क्रम से प्रतीक्षा बुकिंग और पक्के स्लॉट।'],
+        en: ['Fair queue', 'Waiting bookings ranked by priority score.'],
     },
     assignments: {
-        hi: ['तय स्लॉट', 'हर मशीन और ऑपरेटर का बंद किया गया समय'],
-        en: ['Scheduled slots', 'Every locked machine and operator window'],
+        hi: ['तय स्लॉट', 'हर मशीन और ऑपरेटर का बुक समय।'],
+        en: ['Scheduled slots', 'Locked machine and operator time windows.'],
     },
     jumps: {
-        hi: ['प्राथमिकता अनुरोध', 'प्रबंधक अनुरोध भेजते हैं, मालिक मंज़ूरी देते हैं'],
-        en: ['Jump requests', 'Managers ask for a priority jump; only the Owner approves or rejects'],
+        hi: ['प्राथमिकता अनुरोध', 'प्रबंधक अनुरोध भेजें, मालिक मंज़ूर करें।'],
+        en: ['Jump requests', 'Manager priority requests awaiting Owner decision.'],
     },
     rates: {
-        hi: ['सेवा दरें', 'मालिक कारण लिखकर दर बदल सकते हैं'],
-        en: ['Service rates', 'Owner-editable prices, each change logged with a reason'],
+        hi: ['सेवा दरें', 'मालिक कारण सहित दर बदल सकते हैं।'],
+        en: ['Service rates', 'Owner-editable rates logged with a reason.'],
     },
     audit: {
-        hi: ['ऑडिट लॉग', 'हर बदलाव: किसने, कब और क्यों'],
-        en: ['Audit log', 'Every override, displacement, rate and village change: who, when and why'],
+        hi: ['ऑडिट लॉग', 'हर बदलाव का स्थायी रिकॉर्ड।'],
+        en: ['Audit log', 'Permanent record of overrides, rate, and schedule changes.'],
     },
 };
 
@@ -284,8 +284,7 @@ export default function ScheduleIndex({
                                     <span>Assign machine & operator</span>
                                 </CardTitle>
                                 <CardDescription className="text-base">
-                                    Locks the machine row in PostgreSQL so two farmers can never get the same tractor at
-                                    overlapping times.
+                                    Locks the machine slot so overlapping bookings are blocked.
                                 </CardDescription>
                             </CardHeader>
                             <CardContent>
@@ -714,7 +713,7 @@ export default function ScheduleIndex({
                                         <div className="text-base text-muted-foreground">
                                             {a.operator?.name ?? 'Self / unassigned'}
                                         </div>
-                                        <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-sm tabular-nums text-foreground">
+                                        <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-base tabular-nums text-foreground">
                                             <span>
                                                 {a.starts_at.slice(0, 16).replace('T', ' ')} to{' '}
                                                 {a.ends_at.slice(11, 16)}
@@ -723,6 +722,11 @@ export default function ScheduleIndex({
                                                 {a.booking?.booking_code ?? `#${a.booking_id}`}
                                             </span>
                                         </div>
+                                        {a.travel_minutes > 0 && (
+                                            <div className="text-base font-medium text-muted-foreground tabular-nums">
+                                                +{a.travel_minutes} min travel
+                                            </div>
+                                        )}
                                     </div>
                                 ))
                             )}
@@ -758,9 +762,16 @@ export default function ScheduleIndex({
                                                 <TableCell className="py-4 whitespace-normal">
                                                     {a.operator?.name ?? 'Self / unassigned'}
                                                 </TableCell>
-                                                <TableCell className="py-4 font-mono text-sm tabular-nums whitespace-normal">
-                                                    {a.starts_at.slice(0, 16).replace('T', ' ')} to{' '}
-                                                    {a.ends_at.slice(11, 16)}
+                                                <TableCell className="py-4 font-mono text-base tabular-nums whitespace-normal">
+                                                    <div>
+                                                        {a.starts_at.slice(0, 16).replace('T', ' ')} to{' '}
+                                                        {a.ends_at.slice(11, 16)}
+                                                    </div>
+                                                    {a.travel_minutes > 0 && (
+                                                        <div className="mt-0.5 font-sans text-base font-medium text-muted-foreground tabular-nums">
+                                                            +{a.travel_minutes} min travel
+                                                        </div>
+                                                    )}
                                                 </TableCell>
                                                 <TableCell className="py-4 font-mono text-sm">
                                                     {a.booking?.booking_code ?? `#${a.booking_id}`}
@@ -789,8 +800,8 @@ export default function ScheduleIndex({
                                 </CardTitle>
                                 <CardDescription className="text-base">
                                     {lang === 'hi'
-                                        ? 'अनुरोध मालिक के पास जाता है। मंज़ूरी पर बुकिंग का अंक बदल जाता है और ऑडिट लॉग में दर्ज होता है।'
-                                        : 'The request goes to the Owner. If approved, the booking takes the requested score and the change is logged.'}
+                                        ? 'मालिक की मंज़ूरी पर बुकिंग का अंक तुरंत अपडेट होता है।'
+                                        : 'Approved requests update the booking score and write to the audit log.'}
                                 </CardDescription>
                             </CardHeader>
                             <CardContent>
@@ -1110,8 +1121,7 @@ export default function ScheduleIndex({
                             <span>Service rates</span>
                         </CardTitle>
                         <CardDescription className="text-base">
-                            Straw Reaper is seeded at ₹1,500/acre (assumed). The Owner can change any rate here with a
-                            reason.
+                            Owner can update any rate with a logged reason.
                         </CardDescription>
                     </CardHeader>
                     <CardContent className="p-0">

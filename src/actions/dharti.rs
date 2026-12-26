@@ -10,8 +10,8 @@ use serde_json::{Value, json};
 
 use crate::events::AuditRecorded;
 use crate::models::{
-    Assignment, Booking, DEFAULT_BIGHA_SQ_FT, Farmer, FarmerGroup, Field, FinancialEntry, FuelLog, Machine, Operator,
-    RentalService, User, UserRole, Village, area_to_sq_m, compute_priority_score,
+    AppNotification, Assignment, Booking, DEFAULT_BIGHA_SQ_FT, Farmer, FarmerGroup, Field, FinancialEntry, FuelLog,
+    Machine, Operator, RentalService, User, UserRole, Village, area_to_sq_m, compute_priority_score,
 };
 
 #[allow(clippy::too_many_arguments)]
@@ -580,4 +580,28 @@ pub async fn sarpanch_village_id(user: &User) -> laravel::Result<Option<u64>> {
         .first()
         .await?;
     Ok(fallback.map(|v| v.id))
+}
+
+/// Persists an in-app notification targeted to a specific user and/or role.
+pub async fn notify(
+    user_id: Option<u64>,
+    role_target: Option<&str>,
+    category: &str,
+    title: impl Into<String>,
+    body: impl Into<String>,
+    action_url: Option<&str>,
+) -> laravel::Result<()> {
+    let title_s = title.into();
+    let body_s = body.into();
+    let _ = create!(AppNotification {
+        ulid: str::ulid(),
+        user_id,
+        role_target,
+        title: &title_s,
+        body: &body_s,
+        category,
+        action_url,
+    })
+    .await?;
+    Ok(())
 }

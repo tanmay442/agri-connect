@@ -207,10 +207,10 @@ export default function HelpIndex({ summary, hub_phone, telegram_handle }: Props
                     bodyHi: 'जुताई से पहले ऑवर-मीटर दर्ज करें। नेटवर्क न होने पर भी काम शुरू करें — सिग्नल आते ही डेटा सिंक हो जाएगा।',
                 },
                 {
-                    titleEn: 'Diesel Anomaly Alert (>180 L)',
-                    titleHi: 'डीज़ल विसंगति चेतावनी (>180 लीटर)',
-                    bodyEn: 'Refills over 180 L in a single log are automatically flagged for the manager. Always double-check decimal digits before submitting.',
-                    bodyHi: 'एक बार में 180 लीटर से अधिक डीज़ल भरने पर प्रबंधक को अलर्ट जाता है। संख्या ध्यान से जाँचें।',
+                    titleEn: 'Diesel Anomaly Alert (>40 L tractor / >120 L harvester)',
+                    titleHi: 'डीज़ल विसंगति चेतावनी (>40 लीटर ट्रैक्टर / >120 लीटर हार्वेस्टर)',
+                    bodyEn: 'Single fills over 40 L for a tractor or 120 L for a harvester are automatically flagged for the manager. Always double-check digits before submitting.',
+                    bodyHi: 'एक बार में ट्रैक्टर के लिए 40 लीटर या हार्वेस्टर के लिए 120 लीटर से अधिक डीज़ल भरने पर प्रबंधक को अलर्ट जाता है। संख्या ध्यान से जाँचें।',
                 },
                 {
                     titleEn: 'If Rain Interrupts Your Job',

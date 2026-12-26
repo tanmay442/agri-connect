@@ -1,6 +1,6 @@
 import { router, usePage } from '@inertiajs/react';
-import { AlertTriangle, CheckCircle2, CloudOff, Fuel, Play, RefreshCw, Wrench } from 'lucide-react';
-import type { FormEvent } from 'react';
+import { AlertTriangle, Camera, CheckCircle2, CloudOff, Fuel, Play, RefreshCw, Tractor, Wrench } from 'lucide-react';
+import type { ChangeEvent, FormEvent } from 'react';
 import { useEffect, useState } from 'react';
 import { StatusMark } from '@/components/StatusMark';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -32,6 +32,38 @@ type OfflineQueuedStart = {
 
 const OFFLINE_KEY = 'dharti_offline_job_starts_v1';
 
+function resizeImageToDataUrl(file: File, maxWidth = 800): Promise<string> {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Failed to read image'));
+        reader.onload = () => {
+            const img = new Image();
+            img.onerror = () => reject(new Error('Failed to load image'));
+            img.onload = () => {
+                const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+                const width = Math.max(1, Math.round(img.width * scale));
+                const height = Math.max(1, Math.round(img.height * scale));
+                const canvas = document.createElement('canvas');
+                canvas.width = width;
+                canvas.height = height;
+                const ctx = canvas.getContext('2d');
+                if (!ctx) {
+                    reject(new Error('Canvas context unavailable'));
+                    return;
+                }
+                ctx.drawImage(img, 0, 0, width, height);
+                resolve(canvas.toDataURL('image/jpeg', 0.8));
+            };
+            if (typeof reader.result !== 'string') {
+                reject(new Error('Invalid image data'));
+                return;
+            }
+            img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+    });
+}
+
 export default function JobsIndex({ assignments, jobs, machines, recent_fuel }: Props) {
     const { props } = usePage<SharedProps>();
     const user = props.auth.user;
@@ -55,6 +87,7 @@ export default function JobsIndex({ assignments, jobs, machines, recent_fuel }: 
     const [completingJobId, setCompletingJobId] = useState<number | null>(null);
     const [endMeter, setEndMeter] = useState<string>('');
     const [endPhotoUrl, setEndPhotoUrl] = useState<string>('');
+    const [endPhotoData, setEndPhotoData] = useState<string | null>(null);
     const [confirmedAcres, setConfirmedAcres] = useState<string>('');
     const [farmerConfirmed, setFarmerConfirmed] = useState<boolean>(true);
     const [operatorConfirmed, setOperatorConfirmed] = useState<boolean>(true);
@@ -118,9 +151,23 @@ export default function JobsIndex({ assignments, jobs, machines, recent_fuel }: 
         setCompletingJobId(job.id);
         setEndMeter(String(((job.start_hour_meter ?? 100) + 2.5).toFixed(1)));
         setConfirmedAcres(job.estimated_acres ? String(job.estimated_acres.toFixed(2)) : '3.0');
+        setEndPhotoData(null);
+        setFarmerConfirmed(true);
+        setOperatorConfirmed(true);
         setWaitingMin('0');
         setWaitingReason('');
         setOperatorNotes('');
+    };
+
+    const handleEndPhotoChange = (e: ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) {
+            setEndPhotoData(null);
+            return;
+        }
+        resizeImageToDataUrl(file, 800)
+            .then((dataUrl) => setEndPhotoData(dataUrl))
+            .catch(() => setEndPhotoData(null));
     };
 
     const handleCompleteJob = (jobId: number) => {
@@ -129,6 +176,7 @@ export default function JobsIndex({ assignments, jobs, machines, recent_fuel }: 
             {
                 end_hour_meter: Number.parseFloat(endMeter) || 0,
                 end_photo_url: endPhotoUrl.trim() || null,
+                end_photo_data: endPhotoData,
                 confirmed_acres: confirmedAcres ? Number.parseFloat(confirmedAcres) : null,
                 farmer_confirmed_area: farmerConfirmed,
                 operator_confirmed_area: operatorConfirmed,
@@ -140,9 +188,14 @@ export default function JobsIndex({ assignments, jobs, machines, recent_fuel }: 
                 onSuccess: () => {
                     setCompletingJobId(null);
                     setEndPhotoUrl('');
+                    setEndPhotoData(null);
                 },
             },
         );
+    };
+
+    const handleBookStrawReaper = (jobId: number) => {
+        router.post(`/jobs/${jobId}/straw-reaper`, {}, { preserveScroll: true });
     };
 
     const handleLogFuel = (e: FormEvent) => {
@@ -182,11 +235,11 @@ export default function JobsIndex({ assignments, jobs, machines, recent_fuel }: 
             subtitle={
                 section === 'fuel' && !isOperator
                     ? lang === 'hi'
-                        ? 'हर भराव का लीटर, खर्च और घंटा मीटर; असामान्य खपत लाल निशान से'
-                        : 'Litres, cost and hour meter for every fill; unusual burn is flagged in red'
+                        ? 'डीज़ल भराव दर्ज करें और असामान्य खपत पकड़ें।'
+                        : 'Log diesel fills and flag unusual burn.'
                     : lang === 'hi'
-                      ? 'घंटा मीटर, खेत क्षेत्रफल की पुष्टि, प्रतीक्षा समय और ऑफ़लाइन सिंक'
-                      : 'Hour meters, farmer and operator area confirmation, waiting time and offline sync'
+                      ? 'घंटा मीटर, खेत क्षेत्रफल और ऑफ़लाइन सिंक।'
+                      : 'Track hour meters, field area, and offline sync.'
             }
             lang={lang}
             onLangChange={setLang}
@@ -199,7 +252,7 @@ export default function JobsIndex({ assignments, jobs, machines, recent_fuel }: 
                     </AlertTitle>
                     <AlertDescription className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <span className="text-base text-muted-foreground">
-                            Idempotent sync IDs ensure no duplicate jobs are created when network returns.
+                            Sync IDs prevent duplicate jobs when signal returns.
                         </span>
                         <Button
                             type="button"
@@ -223,10 +276,10 @@ export default function JobsIndex({ assignments, jobs, machines, recent_fuel }: 
                                     <Play className="size-5 text-leaf" />
                                     <span>{lang === 'hi' ? 'नया खेत कार्य शुरू करें' : 'Start Assigned Field Job'}</span>
                                 </CardTitle>
-                                <CardDescription className="text-sm text-muted-foreground">
+                                <CardDescription className="text-base text-muted-foreground">
                                     {lang === 'hi'
-                                        ? 'शुरुआती घंटा मीटर दर्ज करें — नेटवर्क न होने पर भी ऑफ़लाइन सहेजा जाएगा।'
-                                        : 'Enter opening hour meter reading. Works offline and syncs idempotently.'}
+                                        ? 'शुरुआती घंटा मीटर दर्ज करें; नेटवर्क न होने पर ऑफ़लाइन सहेजा जाएगा।'
+                                        : 'Enter the opening hour meter; saves offline if signal drops.'}
                                 </CardDescription>
                             </CardHeader>
                             <CardContent>
@@ -340,8 +393,29 @@ export default function JobsIndex({ assignments, jobs, machines, recent_fuel }: 
                                                 </div>
 
                                                 {job.status === 'completed' ? (
-                                                    <div className="text-base text-muted-foreground">
-                                                        0% GST bill generated in Khata & Billing
+                                                    <div className="space-y-3">
+                                                        <div className="flex items-center gap-3">
+                                                            {job.end_photo_url && (
+                                                                <img
+                                                                    src={job.end_photo_url}
+                                                                    alt="Finished field"
+                                                                    className="h-14 w-20 shrink-0 rounded border border-sage object-cover"
+                                                                />
+                                                            )}
+                                                            <div className="text-base text-muted-foreground">
+                                                                0% GST bill generated in Khata & Billing
+                                                            </div>
+                                                        </div>
+                                                        {job.machine?.category === 'harvester' && (
+                                                            <Button
+                                                                type="button"
+                                                                onClick={() => handleBookStrawReaper(job.id)}
+                                                                className="min-h-12 w-full bg-mustard text-base font-bold text-foreground hover:bg-mustard/85"
+                                                            >
+                                                                <Tractor className="size-5" />
+                                                                <span>Book Straw Reaper (₹1,500/acre)</span>
+                                                            </Button>
+                                                        )}
                                                     </div>
                                                 ) : completingJobId === job.id ? (
                                                     <div className="space-y-3 rounded-lg border border-sage bg-background p-3">
@@ -378,17 +452,37 @@ export default function JobsIndex({ assignments, jobs, machines, recent_fuel }: 
                                                                 className="min-h-12 bg-white text-base"
                                                             />
                                                         </div>
+                                                        <div className="space-y-2 rounded-md border border-sage bg-white p-3">
+                                                            <label className="flex min-h-12 cursor-pointer items-center gap-2.5 text-base font-medium text-foreground">
+                                                                <Camera className="size-5 shrink-0 text-leaf" />
+                                                                <span>Finished field photo</span>
+                                                                <input
+                                                                    type="file"
+                                                                    accept="image/*"
+                                                                    capture="environment"
+                                                                    onChange={handleEndPhotoChange}
+                                                                    className="sr-only"
+                                                                />
+                                                            </label>
+                                                            {endPhotoData && (
+                                                                <img
+                                                                    src={endPhotoData}
+                                                                    alt="Finished field preview"
+                                                                    className="h-14 w-20 rounded border border-sage object-cover"
+                                                                />
+                                                            )}
+                                                        </div>
                                                         <div className="flex flex-col gap-2 text-base">
-                                                            <label className="flex min-h-11 items-center gap-2.5">
+                                                            <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-md border border-sage bg-white px-3 py-2 font-medium text-foreground">
                                                                 <Checkbox
                                                                     checked={farmerConfirmed}
                                                                     onCheckedChange={(v) =>
                                                                         setFarmerConfirmed(Boolean(v))
                                                                     }
                                                                 />
-                                                                <span>Farmer confirmed acres</span>
+                                                                <span>Farmer confirmed area & hours on screen</span>
                                                             </label>
-                                                            <label className="flex min-h-11 items-center gap-2.5">
+                                                            <label className="flex min-h-12 cursor-pointer items-center gap-3 px-1">
                                                                 <Checkbox
                                                                     checked={operatorConfirmed}
                                                                     onCheckedChange={(v) =>
@@ -416,7 +510,10 @@ export default function JobsIndex({ assignments, jobs, machines, recent_fuel }: 
                                                             <Button
                                                                 type="button"
                                                                 variant="outline"
-                                                                onClick={() => setCompletingJobId(null)}
+                                                                onClick={() => {
+                                                                    setCompletingJobId(null);
+                                                                    setEndPhotoData(null);
+                                                                }}
                                                                 className="min-h-12 w-full bg-white text-base"
                                                             >
                                                                 Cancel
@@ -503,9 +600,32 @@ export default function JobsIndex({ assignments, jobs, machines, recent_fuel }: 
                                                         </TableCell>
                                                         <TableCell className="pr-6 align-top">
                                                             {job.status === 'completed' ? (
-                                                                <span className="text-sm text-muted-foreground">
-                                                                    0% GST bill generated in Khata & Billing
-                                                                </span>
+                                                                <div className="space-y-2">
+                                                                    <div className="flex items-center gap-3">
+                                                                        {job.end_photo_url && (
+                                                                            <img
+                                                                                src={job.end_photo_url}
+                                                                                alt="Finished field"
+                                                                                className="h-14 w-20 shrink-0 rounded border border-sage object-cover"
+                                                                            />
+                                                                        )}
+                                                                        <span className="text-base text-muted-foreground">
+                                                                            0% GST bill generated in Khata & Billing
+                                                                        </span>
+                                                                    </div>
+                                                                    {job.machine?.category === 'harvester' && (
+                                                                        <Button
+                                                                            type="button"
+                                                                            onClick={() =>
+                                                                                handleBookStrawReaper(job.id)
+                                                                            }
+                                                                            className="min-h-11 bg-mustard text-base font-bold text-foreground hover:bg-mustard/85"
+                                                                        >
+                                                                            <Tractor className="size-4" />
+                                                                            <span>Book Straw Reaper (₹1,500/acre)</span>
+                                                                        </Button>
+                                                                    )}
+                                                                </div>
                                                             ) : completingJobId === job.id ? (
                                                                 <div className="space-y-2.5 rounded-lg border border-sage bg-background p-3">
                                                                     <div className="grid grid-cols-2 gap-2">
@@ -517,7 +637,7 @@ export default function JobsIndex({ assignments, jobs, machines, recent_fuel }: 
                                                                             onChange={(e) =>
                                                                                 setEndMeter(e.target.value)
                                                                             }
-                                                                            className="bg-white"
+                                                                            className="bg-white text-base"
                                                                         />
                                                                         <Input
                                                                             type="number"
@@ -527,7 +647,7 @@ export default function JobsIndex({ assignments, jobs, machines, recent_fuel }: 
                                                                             onChange={(e) =>
                                                                                 setConfirmedAcres(e.target.value)
                                                                             }
-                                                                            className="bg-white"
+                                                                            className="bg-white text-base"
                                                                         />
                                                                     </div>
                                                                     <div className="grid grid-cols-2 gap-2">
@@ -538,7 +658,7 @@ export default function JobsIndex({ assignments, jobs, machines, recent_fuel }: 
                                                                             onChange={(e) =>
                                                                                 setWaitingMin(e.target.value)
                                                                             }
-                                                                            className="bg-white"
+                                                                            className="bg-white text-base"
                                                                         />
                                                                         <Input
                                                                             placeholder="Waiting reason"
@@ -546,20 +666,42 @@ export default function JobsIndex({ assignments, jobs, machines, recent_fuel }: 
                                                                             onChange={(e) =>
                                                                                 setWaitingReason(e.target.value)
                                                                             }
-                                                                            className="bg-white"
+                                                                            className="bg-white text-base"
                                                                         />
                                                                     </div>
-                                                                    <div className="flex flex-wrap gap-3 text-xs">
-                                                                        <label className="flex items-center gap-1.5">
+                                                                    <div className="space-y-2 rounded-md border border-sage bg-white p-2.5">
+                                                                        <label className="flex cursor-pointer items-center gap-2 text-base font-medium text-foreground">
+                                                                            <Camera className="size-4 shrink-0 text-leaf" />
+                                                                            <span>Finished field photo</span>
+                                                                            <input
+                                                                                type="file"
+                                                                                accept="image/*"
+                                                                                capture="environment"
+                                                                                onChange={handleEndPhotoChange}
+                                                                                className="sr-only"
+                                                                            />
+                                                                        </label>
+                                                                        {endPhotoData && (
+                                                                            <img
+                                                                                src={endPhotoData}
+                                                                                alt="Finished field preview"
+                                                                                className="h-14 w-20 rounded border border-sage object-cover"
+                                                                            />
+                                                                        )}
+                                                                    </div>
+                                                                    <div className="flex flex-col gap-2 text-base">
+                                                                        <label className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-md border border-sage bg-white px-2.5 py-1.5 font-medium text-foreground">
                                                                             <Checkbox
                                                                                 checked={farmerConfirmed}
                                                                                 onCheckedChange={(v) =>
                                                                                     setFarmerConfirmed(Boolean(v))
                                                                                 }
                                                                             />
-                                                                            <span>Farmer confirmed acres</span>
+                                                                            <span>
+                                                                                Farmer confirmed area & hours on screen
+                                                                            </span>
                                                                         </label>
-                                                                        <label className="flex items-center gap-1.5">
+                                                                        <label className="flex items-center gap-2 px-1">
                                                                             <Checkbox
                                                                                 checked={operatorConfirmed}
                                                                                 onCheckedChange={(v) =>
@@ -576,21 +718,24 @@ export default function JobsIndex({ assignments, jobs, machines, recent_fuel }: 
                                                                         onChange={(e) =>
                                                                             setOperatorNotes(e.target.value)
                                                                         }
-                                                                        className="bg-white"
+                                                                        className="bg-white text-base"
                                                                     />
                                                                     <div className="flex gap-2">
                                                                         <Button
                                                                             type="button"
                                                                             onClick={() => handleCompleteJob(job.id)}
-                                                                            className="min-h-11 bg-leaf text-white font-semibold hover:bg-leaf/90"
+                                                                            className="min-h-11 bg-leaf text-base font-semibold text-white hover:bg-leaf/90"
                                                                         >
                                                                             Finish & Create Bill
                                                                         </Button>
                                                                         <Button
                                                                             type="button"
                                                                             variant="outline"
-                                                                            onClick={() => setCompletingJobId(null)}
-                                                                            className="min-h-11 bg-white"
+                                                                            onClick={() => {
+                                                                                setCompletingJobId(null);
+                                                                                setEndPhotoData(null);
+                                                                            }}
+                                                                            className="min-h-11 bg-white text-base"
                                                                         >
                                                                             Cancel
                                                                         </Button>
@@ -625,9 +770,8 @@ export default function JobsIndex({ assignments, jobs, machines, recent_fuel }: 
                                     <Fuel className="size-5 text-leaf" />
                                     <span>{lang === 'hi' ? 'डीज़ल भराव दर्ज करें' : 'Record Diesel Fill'}</span>
                                 </CardTitle>
-                                <CardDescription className="text-sm text-muted-foreground">
-                                    Unusually high fills (&gt;40L for tractors, &gt;120L for harvesters) are
-                                    automatically flagged in the audit log.
+                                <CardDescription className="text-base text-muted-foreground">
+                                    Fills over 40 L (tractor) or 120 L (harvester) are flagged automatically.
                                 </CardDescription>
                             </CardHeader>
                             <CardContent>

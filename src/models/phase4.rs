@@ -105,3 +105,18 @@ pub struct MaintenanceTicket {
     #[belongs_to]
     pub machine: BelongsTo<Machine>,
 }
+
+#[model]
+pub struct AppNotification {
+    pub id: u64,
+    pub ulid: Ulid,
+    pub user_id: Option<u64>,
+    pub role_target: Option<String>,
+    pub title: String,
+    pub body: String,
+    #[default]
+    pub category: String,
+    pub action_url: Option<String>,
+    pub read_at: Option<Timestamp>,
+    pub created_at: Timestamp,
+}

@@ -119,6 +119,24 @@ pub async fn report_breakdown(
 
     if input.ticket_type == "breakdown" {
         update!(machine { status: "breakdown" }).await?;
+        let _ = dharti::notify(
+            None,
+            Some("mechanic"),
+            "breakdown",
+            format!("Breakdown reported: {} ({})", machine.code, machine.name),
+            format!("Issue: {} · {} scheduled booking(s) affected.", input.issue, affected),
+            Some("/maintenance?section=tickets"),
+        )
+        .await;
+        let _ = dharti::notify(
+            None,
+            Some("manager"),
+            "breakdown",
+            format!("Machine breakdown: {} ({} slots affected)", machine.code, affected),
+            format!("Issue: {} — use Schedule Shift to move affected slots if needed.", input.issue),
+            Some("/baarish"),
+        )
+        .await;
     }
 
     dharti::record_audit(

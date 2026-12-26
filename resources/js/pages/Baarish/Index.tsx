@@ -200,8 +200,8 @@ export default function BaarishIndex({ plans, active_assignments, villages, mach
                                             onClick={() => setShiftHours(String(preset.hours))}
                                             className={
                                                 Number(shiftHours) === preset.hours
-                                                    ? 'min-h-11 bg-teal font-bold text-white'
-                                                    : 'min-h-11 bg-card font-semibold'
+                                                    ? 'min-h-12 bg-teal font-bold text-white'
+                                                    : 'min-h-12 bg-card font-semibold'
                                             }
                                         >
                                             <Clock className="size-4" />
@@ -216,7 +216,7 @@ export default function BaarishIndex({ plans, active_assignments, villages, mach
                                             max={168}
                                             value={shiftHours}
                                             onChange={(e) => setShiftHours(e.target.value)}
-                                            className="min-h-11 w-24 bg-white"
+                                            className="min-h-12 w-24 bg-white"
                                         />
                                         <span className="text-muted-foreground">hrs</span>
                                     </div>
@@ -311,7 +311,7 @@ export default function BaarishIndex({ plans, active_assignments, villages, mach
                                                         type="button"
                                                         variant="outline"
                                                         onClick={() => speakHindi(plan.ai_explanation_hi ?? '')}
-                                                        className="min-h-11 bg-white"
+                                                        className="min-h-12 bg-white"
                                                     >
                                                         <Volume2 className="size-4" />
                                                         <span>हिंदी में सुनें</span>
@@ -322,7 +322,7 @@ export default function BaarishIndex({ plans, active_assignments, villages, mach
                                                         <Button
                                                             type="button"
                                                             onClick={() => handleApprove(plan.id)}
-                                                            className="min-h-11 bg-leaf font-bold text-white hover:bg-leaf/90"
+                                                            className="min-h-12 bg-leaf font-bold text-white hover:bg-leaf/90"
                                                         >
                                                             <Check className="size-4" />
                                                             <span>Approve & Apply</span>
@@ -331,7 +331,7 @@ export default function BaarishIndex({ plans, active_assignments, villages, mach
                                                             type="button"
                                                             variant="outline"
                                                             onClick={() => handleReject(plan.id)}
-                                                            className="min-h-11 border-cherry bg-white text-cherry hover:bg-cherry hover:text-white"
+                                                            className="min-h-12 border-cherry bg-white text-cherry hover:bg-cherry hover:text-white"
                                                         >
                                                             <X className="size-4" />
                                                             <span>Reject</span>
