@@ -10,7 +10,8 @@ use serde_json::{Value, json};
 
 use crate::actions::dharti;
 use crate::models::{
-    Bill, Booking, Farmer, Field, IntakeItem, RentalService, VoiceSession, compute_priority_score,
+    Bill, Booking, Farmer, Field, FieldJob, IntakeItem, Machine, Operator, RentalService, VoiceSession,
+    compute_priority_score,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -173,7 +174,7 @@ async fn list_services_and_rates(agent: &DhartiVoiceAgent) -> laravel::Result<Va
     Ok(json!({ "services": rows }))
 }
 
-/// Check the farmer's recent bookings, current status, and fair-queue priority points.
+/// Check the farmer's bookings, status, fair-queue score breakdown, assigned machine/operator, and field job progress.
 #[ai::tool]
 async fn check_booking_status_and_queue(agent: &DhartiVoiceAgent) -> laravel::Result<Value> {
     let Some(fid) = agent.farmer_id else {
@@ -183,35 +184,121 @@ async fn check_booking_status_and_queue(agent: &DhartiVoiceAgent) -> laravel::Re
 
     let bookings = Booking::query()
         .filter(Booking::farmer_id.eq(fid) & Booking::deleted_at.is_null())
-        .with((Booking::service, Booking::field))
+        .with((Booking::service, Booking::field, Booking::assignments))
         .order_by(Booking::created_at.desc())
-        .limit(5)
+        .limit(8)
         .get()
         .await?;
 
-    let rows: Vec<Value> = bookings
+    let mut rows: Vec<Value> = Vec::with_capacity(bookings.len());
+    for b in &bookings {
+        let breakdown = b.score_breakdown();
+        let active_assignment = b.assignments.iter().find(|a| a.deleted_at.is_none());
+        let (machine_info, operator_info, slot_info, job_info) = if let Some(a) = active_assignment {
+            let m = Machine::find(a.machine_id).await?;
+            let op = match a.operator_id {
+                Some(oid) => Operator::find(oid).await?,
+                None => None,
+            };
+            let job = FieldJob::first_where(FieldJob::assignment_id.eq(a.id) & FieldJob::deleted_at.is_null()).await?;
+            (
+                m.map(|m| format!("{} ({})", m.name, m.code)),
+                op.map(|o| format!("{} ({})", o.name, o.phone)),
+                Some(format!("{} to {}", a.starts_at, a.ends_at)),
+                job.map(|j| {
+                    json!({
+                        "job_status": j.status,
+                        "confirmed_acres": j.confirmed_acres,
+                        "estimated_acres": j.estimated_acres,
+                    })
+                }),
+            )
+        } else {
+            (None, None, None, None)
+        };
+
+        rows.push(json!({
+            "booking_code": b.booking_code,
+            "machine_service": b.service.name_en,
+            "machine_service_hi": b.service.name_hi,
+            "field": b.field.as_ref().map(|f| f.name.as_str()).unwrap_or("Saved field"),
+            "preferred_date": b.preferred_date.to_string(),
+            "crop": b.crop,
+            "status": b.status,
+            "priority_score": breakdown.effective_score,
+            "score_breakdown": {
+                "wait_pts": breakdown.wait_points,
+                "window_pts": breakdown.window_points,
+                "rain_pts": breakdown.rain_points,
+                "crop_risk_pts": breakdown.crop_risk_points,
+                "push_back_pts": breakdown.pushed_back_points,
+            },
+            "quoted_rate_rupees": b.quoted_rate_paise / 100,
+            "unit": b.service.billing_unit,
+            "assigned_machine": machine_info,
+            "assigned_operator": operator_info,
+            "scheduled_slot": slot_info,
+            "field_job": job_info,
+        }));
+    }
+
+    agent.push_tool(
+        "check_booking_status_and_queue",
+        format!("Checked {} booking(s) & assignments", rows.len()),
+        true,
+    );
+
+    Ok(json!({ "bookings": rows }))
+}
+
+/// Look up all of the farmer's Khata bills, paid amounts, adjustments, promised pay dates, and total balance due (0% GST).
+#[ai::tool]
+async fn get_farmer_khata_bills(agent: &DhartiVoiceAgent) -> laravel::Result<Value> {
+    let Some(fid) = agent.farmer_id else {
+        agent.push_tool("get_farmer_khata_bills", "No farmer linked", false);
+        return Ok(json!({ "bills": [], "total_due_rupees": 0 }));
+    };
+
+    let bills = Bill::query()
+        .filter(Bill::farmer_id.eq(fid) & Bill::deleted_at.is_null())
+        .with(Bill::booking)
+        .order_by(Bill::created_at.desc())
+        .limit(10)
+        .get()
+        .await?;
+
+    let total_due_paise: i64 = bills.iter().map(|b| (b.total_paise - b.paid_paise).max(0)).sum();
+    let rows: Vec<Value> = bills
         .iter()
         .map(|b| {
+            let balance = (b.total_paise - b.paid_paise).max(0);
             json!({
-                "booking_code": b.booking_code,
-                "machine": b.service.name_en,
-                "field": b.field.as_ref().map(|f| f.name.as_str()).unwrap_or("Saved field"),
-                "preferred_date": b.preferred_date.to_string(),
-                "crop": b.crop,
+                "bill_number": b.bill_number,
+                "booking_code": b.booking.booking_code,
                 "status": b.status,
-                "priority_score": b.priority_score,
-                "quoted_rate_rupees": b.quoted_rate_paise / 100,
+                "billed_quantity": b.billed_quantity,
+                "unit": b.billing_unit,
+                "total_rupees": b.total_paise / 100,
+                "paid_rupees": b.paid_paise / 100,
+                "balance_due_rupees": balance / 100,
+                "adjustments_rupees": b.adjustments_paise / 100,
+                "gst": "0%",
+                "payment_mode": b.payment_mode,
+                "promised_pay_date": b.promised_pay_date.map(|d| d.to_string()),
             })
         })
         .collect();
 
     agent.push_tool(
-        "check_booking_status_and_queue",
-        format!("Checked {} recent booking(s)", rows.len()),
+        "get_farmer_khata_bills",
+        format!("Checked {} Khata bill(s)", rows.len()),
         true,
     );
 
-    Ok(json!({ "bookings": rows }))
+    Ok(json!({
+        "total_due_rupees": total_due_paise / 100,
+        "bills": rows,
+    }))
 }
 
 /// Stage a booking draft once machine, date, and crop are known. Resets confirmation count to 0 so the farmer can confirm twice.
@@ -535,7 +622,12 @@ STRICT VOICE SPEED RULES:
 - Never repeat full menus unless asked; name at most 3 items briefly.
 
 TOOL USAGE:
-- Proactively call get_farmer_profile_and_fields, list_services_and_rates, and check_booking_status_and_queue whenever helpful.
+- You have FULL read access to the farmer's account! Proactively call:
+  * get_farmer_profile_and_fields (name, village, saved fields, total Khata due)
+  * check_booking_status_and_queue (all bookings, status, priority score breakdown, assigned machine, operator name & phone, scheduled slot, and field job progress)
+  * get_farmer_khata_bills (every Khata bill number, paid amount, balance due, adjustments, promised pay date)
+  * list_services_and_rates (live 0% GST machine rates)
+- Whenever the farmer asks about ANY order, booking status, assigned tractor/operator, queue points, fields, or bills, call the right tool(s) and answer clearly in 1–2 short spoken sentences.
 - For booking: collect machine, field (use their saved field if they have one), date, and crop — ask only ONE missing thing at a time.
 - Once all 4 are known, call stage_booking_draft.
 
@@ -554,6 +646,7 @@ MANDATORY DOUBLE CONFIRMATION ('confirm kare' TWICE):
             get_farmer_profile_and_fields,
             list_services_and_rates,
             check_booking_status_and_queue,
+            get_farmer_khata_bills,
             stage_booking_draft,
             record_booking_confirmation,
             create_booking,
@@ -612,7 +705,12 @@ pub fn live_function_declarations() -> Value {
         },
         {
             "name": "check_booking_status_and_queue",
-            "description": "Check the farmer's recent bookings, live status, and fair-queue priority points.",
+            "description": "Check all of the farmer's recent bookings, live status, fair-queue score breakdown, assigned machine, assigned operator name/phone, scheduled time slot, and field job progress.",
+            "parameters": { "type": "OBJECT", "properties": {} }
+        },
+        {
+            "name": "get_farmer_khata_bills",
+            "description": "Get all of the farmer's Khata bills, bill numbers, paid amounts, adjustments, balance due, payment mode, and promised pay dates (0% GST).",
             "parameters": { "type": "OBJECT", "properties": {} }
         },
         {
@@ -683,6 +781,7 @@ pub async fn execute_live_tool(agent: &DhartiVoiceAgent, name: &str, args: &Valu
         "get_farmer_profile_and_fields" => get_farmer_profile_and_fields(agent).await,
         "list_services_and_rates" => list_services_and_rates(agent).await,
         "check_booking_status_and_queue" => check_booking_status_and_queue(agent).await,
+        "get_farmer_khata_bills" => get_farmer_khata_bills(agent).await,
         "stage_booking_draft" => {
             let service_slug = args
                 .get("service_slug")

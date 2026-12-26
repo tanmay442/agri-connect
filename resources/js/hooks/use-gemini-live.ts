@@ -93,7 +93,11 @@ function friendlyToolLabel(name: string, lang: 'en' | 'hi'): string {
     const map: Record<string, { en: string; hi: string }> = {
         get_farmer_profile_and_fields: { en: 'Checking your saved fields…', hi: 'आपके खेत जाँच रहा हूँ…' },
         list_services_and_rates: { en: 'Checking live machine rates…', hi: 'मशीनों के दाम जाँच रहा हूँ…' },
-        check_booking_status_and_queue: { en: 'Checking your queue & bookings…', hi: 'आपकी बुकिंग और बारी जाँच रहा हूँ…' },
+        check_booking_status_and_queue: {
+            en: 'Checking your bookings & operator…',
+            hi: 'आपकी बुकिंग और ऑपरेटर जाँच रहा हूँ…',
+        },
+        get_farmer_khata_bills: { en: 'Checking your Khata bills…', hi: 'आपके खाता बिल जाँच रहा हूँ…' },
         stage_booking_draft: { en: 'Preparing booking summary…', hi: 'बुकिंग सारांश तैयार कर रहा हूँ…' },
         record_booking_confirmation: { en: 'Recording confirmation…', hi: 'पुष्टि दर्ज कर रहा हूँ…' },
         create_booking: { en: 'Finalizing booking…', hi: 'बुकिंग पक्की कर रहा हूँ…' },

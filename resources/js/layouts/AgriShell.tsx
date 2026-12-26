@@ -5,8 +5,6 @@ import {
     CalendarClock,
     CheckCircle2,
     ChevronRight,
-    CloudRain,
-    Compass,
     Hammer,
     HelpCircle,
     History,
@@ -64,6 +62,7 @@ interface AgriShellProps {
 
 interface NavSection {
     section: string;
+    href?: string;
     hi: string;
     en: string;
     roles?: UserRole[];
@@ -127,6 +126,7 @@ const STAFF_NAV: NavItem[] = [
     },
     {
         href: '/farmers',
+        matches: ['/farmers', '/gps'],
         hi: 'किसान व खेत',
         en: 'Farmers & Fields',
         icon: Users,
@@ -134,10 +134,12 @@ const STAFF_NAV: NavItem[] = [
         sections: [
             { section: 'fields', hi: 'किसान व खेत', en: 'Farmers & Fields' },
             { section: 'villages', hi: 'गाँव व बीघा नियम', en: 'Villages & Bigha Rules', roles: MANAGERS },
+            { section: 'gps', href: '/gps', hi: 'GPS खेत नाप', en: 'GPS Field Walk', roles: ['manager'] },
         ],
     },
     {
         href: '/schedule',
+        matches: ['/schedule', '/baarish'],
         hi: 'कतार व शेड्यूल',
         en: 'Queue & Schedule',
         icon: CalendarClock,
@@ -146,6 +148,7 @@ const STAFF_NAV: NavItem[] = [
             { section: 'queue', hi: 'निष्पक्ष कतार', en: 'Fair Queue' },
             { section: 'assignments', hi: 'तय स्लॉट', en: 'Scheduled Slots' },
             { section: 'jumps', hi: 'प्राथमिकता अनुरोध', en: 'Jump Requests' },
+            { section: 'baarish', href: '/baarish', hi: 'बारिश मोड', en: 'Baarish Mode' },
             { section: 'rates', hi: 'सेवा दरें', en: 'Service Rates' },
             { section: 'audit', hi: 'ऑडिट लॉग', en: 'Audit Log' },
         ],
@@ -168,16 +171,14 @@ const STAFF_NAV: NavItem[] = [
         icon: BookOpenText,
         roles: ['sarpanch', 'manager', 'owner'],
     },
-    { href: '/baarish', hi: 'बारिश मोड', en: 'Baarish Mode', icon: CloudRain, roles: MANAGERS },
     {
         href: '/voice',
         hi: 'आवाज़ व इनबॉक्स',
         en: 'Voice & Intake',
         icon: Mic,
-        // Farmers reach /voice from the big mic on Home, so only managers need it in the sidebar.
-        roles: MANAGERS,
+        roles: ['manager'],
         sections: [
-            { section: 'assistant', hi: 'आवाज़ सहायक (माइक)', en: 'Web Mic Assistant' },
+            { section: 'assistant', hi: 'आवाज़ सहायक (माइक)', en: 'Live Voice' },
             { section: 'inbox', hi: 'यूनिफाइड इनबॉक्स (टेलीग्राम)', en: 'Unified Inbox' },
         ],
     },
@@ -193,18 +194,17 @@ const STAFF_NAV: NavItem[] = [
             { section: 'entries', hi: 'वेतन, EMI व 40% सब्सिडी', en: 'EMIs, Pay & Subsidies' },
         ],
     },
-    { href: '/gps', hi: 'GPS खेत नाप', en: 'GPS Walk-the-Field', icon: Compass, roles: MANAGERS },
-    { href: '/tools', hi: 'छोटे औज़ार लोन', en: 'Small Tools', icon: Wrench, roles: MANAGERS },
-    { href: '/help', hi: 'मदद और गाइड', en: 'Role Help', icon: HelpCircle },
     {
         href: '/maintenance',
-        hi: 'मरम्मत व स्पेयर पार्ट्स',
-        en: 'Maintenance & Parts',
+        matches: ['/maintenance', '/tools'],
+        hi: 'वर्कशॉप व औज़ार',
+        en: 'Fleet & Workshop',
         icon: Wrench,
         roles: MANAGERS,
         sections: [
             { section: 'tickets', hi: 'खराबी व मरम्मत', en: 'Breakdowns & Service' },
             { section: 'parts', hi: 'स्पेयर पार्ट्स स्टॉक', en: 'Spare Parts Stock' },
+            { section: 'tools', href: '/tools', hi: 'छोटे औज़ार लोन', en: 'Small Tools' },
         ],
     },
 ];
@@ -397,7 +397,9 @@ export function AgriShell({
     const activeItem = navItems.find((item) => pathMatches(path, item));
     const activeSectionLabel =
         activeItem?.sections && activeItem.sections.length > 1
-            ? (activeItem.sections.find((section) => section.section === activeSection) ?? activeItem.sections[0])
+            ? (activeItem.sections.find((section) => section.href && path === section.href) ??
+              activeItem.sections.find((section) => !section.href && section.section === activeSection) ??
+              activeItem.sections[0])
             : undefined;
 
     return (
@@ -475,7 +477,10 @@ export function AgriShell({
                                                                     className="h-10 text-base data-active:bg-sidebar-primary data-active:font-semibold data-active:text-sidebar-primary-foreground"
                                                                     render={
                                                                         <Link
-                                                                            href={`${item.href}?section=${section.section}`}
+                                                                            href={
+                                                                                section.href ??
+                                                                                `${item.href}?section=${section.section}`
+                                                                            }
                                                                         />
                                                                     }
                                                                 >
@@ -499,6 +504,18 @@ export function AgriShell({
                 <SidebarSeparator />
 
                 <SidebarFooter className="gap-3 p-4">
+                    <SidebarMenu>
+                        <SidebarMenuItem>
+                            <SidebarMenuButton
+                                isActive={path === '/help'}
+                                className="h-11 text-base data-active:bg-sidebar-primary data-active:font-semibold data-active:text-sidebar-primary-foreground"
+                                render={<Link href="/help" />}
+                            >
+                                <HelpCircle />
+                                <span>{lang === 'hi' ? 'मदद और गाइड' : 'Role Help'}</span>
+                            </SidebarMenuButton>
+                        </SidebarMenuItem>
+                    </SidebarMenu>
                     {user && (
                         <div className="flex flex-col leading-snug">
                             <span className="truncate text-base font-semibold">{user.name}</span>
