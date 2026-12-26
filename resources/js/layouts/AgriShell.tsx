@@ -6,6 +6,7 @@ import {
     CheckCircle2,
     ChevronRight,
     CloudRain,
+    Compass,
     HelpCircle,
     History,
     Home,
@@ -15,6 +16,7 @@ import {
     PlusCircle,
     Tractor,
     Users,
+    Wrench,
     type LucideIcon,
 } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
@@ -159,6 +161,19 @@ const STAFF_NAV: NavItem[] = [
             { section: 'overview', hi: 'आय व खर्च ग्राफ़', en: 'Financial Overview' },
             { section: 'dues', hi: 'गाँव अनुसार बकाया', en: 'Dues by Village' },
             { section: 'entries', hi: 'वेतन, EMI व 40% सब्सिडी', en: 'EMIs, Pay & Subsidies' },
+        ],
+    },
+    { href: '/gps', hi: 'GPS खेत नाप', en: 'GPS Walk-the-Field', icon: Compass },
+    { href: '/tools', hi: 'छोटे औज़ार लोन', en: 'Small Tools', icon: Wrench, roles: BACK_OFFICE },
+    {
+        href: '/maintenance',
+        hi: 'मरम्मत व स्पेयर पार्ट्स',
+        en: 'Maintenance & Parts',
+        icon: Wrench,
+        roles: BACK_OFFICE,
+        sections: [
+            { section: 'tickets', hi: 'खराबी व मरम्मत', en: 'Breakdowns & Service' },
+            { section: 'parts', hi: 'स्पेयर पार्ट्स स्टॉक', en: 'Spare Parts Stock' },
         ],
     },
 ];

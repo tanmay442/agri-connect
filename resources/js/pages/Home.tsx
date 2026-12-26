@@ -99,9 +99,9 @@ export default function Home({
                     <Card>
                         <CardContent className="flex flex-col items-center gap-4 py-8 text-center">
                             <Link
-                                href="/bookings"
+                                href="/voice"
                                 className="flex size-20 items-center justify-center rounded-full bg-mustard text-foreground border-2 border-teal transition-transform hover:scale-105"
-                                aria-label={lang === 'hi' ? 'मशीन बुक करें' : 'Book a machine'}
+                                aria-label={lang === 'hi' ? 'बोलकर मशीन बुक करें' : 'Speak to book a machine'}
                             >
                                 <Mic className="size-9" />
                             </Link>
@@ -111,8 +111,8 @@ export default function Home({
                                 </div>
                                 <p className="mt-1 text-base text-muted-foreground">
                                     {lang === 'hi'
-                                        ? 'ट्रैक्टर, सीड ड्रिल, हार्वेस्टर या स्प्रेयर — 4 आसान कदम में'
-                                        : 'Tractor, Seed Drill, Harvester, or Small Tool in 4 visual steps'}
+                                        ? 'ट्रैक्टर, सीड ड्रिल, हार्वेस्टर या स्प्रेयर — बोलें या 4 आसान कदम में चुनें'
+                                        : 'Tractor, Seed Drill, Harvester, or Small Tool via voice or 4 visual steps'}
                                 </p>
                             </div>
                             <Link
@@ -121,6 +121,30 @@ export default function Home({
                             >
                                 <PlusCircle className="size-5" />
                                 <span>{lang === 'hi' ? 'मशीन चुनें' : 'Choose Machine'}</span>
+                            </Link>
+                        </CardContent>
+                    </Card>
+
+                    {/* Post-Harvest Straw Reaper offer with Kisan Samman Nidhi / MSP stubble-burning warning */}
+                    <Card className="border-2 border-leaf">
+                        <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="space-y-1">
+                                <div className="text-base font-bold text-leaf">
+                                    {lang === 'hi'
+                                        ? 'कटाई के बाद स्ट्रॉ रीपर बुक करें — पराली न जलाएँ!'
+                                        : 'Post-Harvest Straw Reaper Offer — Do Not Burn Stubble'}
+                                </div>
+                                <p className="text-sm text-muted-foreground">
+                                    {lang === 'hi'
+                                        ? 'पराली जलाने से किसान सम्मान निधि और MSP खरीद रुक सकती है। ₹1,500/एकड़ में स्ट्रॉ रीपर से भूसा बनवाएँ और अतिरिक्त आमदनी कमाएँ।'
+                                        : 'Stubble burning risks Kisan Samman Nidhi & MSP procurement suspension. Book Straw Reaper at ₹1,500/acre to turn residue into fodder.'}
+                                </p>
+                            </div>
+                            <Link
+                                href="/bookings"
+                                className="inline-flex min-h-12 shrink-0 items-center justify-center rounded-md bg-leaf px-5 text-sm font-bold text-white hover:bg-leaf/90"
+                            >
+                                {lang === 'hi' ? 'स्ट्रॉ रीपर बुक करें' : 'Book Straw Reaper'}
                             </Link>
                         </CardContent>
                     </Card>
