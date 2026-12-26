@@ -101,6 +101,9 @@ pub async fn start(
     if !user.role.is_staff() {
         return Err(laravel::abort(403));
     }
+    if !input.start_hour_meter.is_finite() || input.start_hour_meter < 0.0 {
+        return Err(laravel::abort(422));
+    }
 
     // Offline idempotency: if this client_sync_id or assignment already has a job, return cleanly.
     if let Some(ref sync_id) = input.client_sync_id
@@ -169,6 +172,9 @@ pub async fn log_fuel(
     if !user.role.is_staff() {
         return Err(laravel::abort(403));
     }
+    if !input.litres.is_finite() || input.litres <= 0.0 || input.cost_paise < 0 {
+        return Err(laravel::abort(422));
+    }
 
     let machine = Machine::find_or_fail(input.machine_id).await?;
 
@@ -205,7 +211,7 @@ pub async fn log_fuel(
             format!("Diesel anomaly on {}: {:.1} L", machine.code, input.litres),
             anomaly_reason,
             None,
-            Some(json!({ "litres": input.litres, "cost_paise": input.cost_paise })),
+            Some(json!({ "litres": log.litres, "cost_paise": log.cost_paise })),
         )
         .await?;
     }
@@ -228,6 +234,12 @@ pub async fn complete(
 ) -> laravel::Result<Redirect> {
     if !user.role.is_staff() {
         return Err(laravel::abort(403));
+    }
+    if !input.end_hour_meter.is_finite() || input.end_hour_meter < 0.0 {
+        return Err(laravel::abort(422));
+    }
+    if input.confirmed_acres.is_some_and(|a| !a.is_finite() || a <= 0.0) {
+        return Err(laravel::abort(422));
     }
 
     // Idempotent completion: never create a duplicate bill or double-charge farmer dues on retry.
@@ -274,7 +286,7 @@ pub async fn complete(
         _ => hours_worked,
     };
     let subtotal_paise = (billed_quantity * booking.quoted_rate_paise as f64).round() as i64;
-    let bill_number = format!("BILL-{}", str::ulid().to_string()[..6].to_uppercase());
+    let bill_number = format!("BILL-{}", &str::ulid().to_string()[18..26]);
     let upi_uri = build_upi_uri(subtotal_paise, &bill_number);
 
     let bill = create!(Bill {

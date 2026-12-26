@@ -22,12 +22,11 @@ pub fn routes(route: &mut Router) {
         route.get("/home", home::show);
 
         // Visual booking & Sarpanch group booking
-        route.get("/book", bookings::index);
+        route.redirect("/book", "/bookings");
         route.get("/bookings", bookings::index);
         route.post("/bookings", bookings::store);
         route.post("/bookings/group", bookings::store_group);
         route.post("/bookings/{booking}/override", bookings::override_booking);
-        route.patch("/bookings/{booking}/override", bookings::override_booking);
 
         // Farmers, villages & fields
         route.get("/farmers", farmers::index);
@@ -40,7 +39,6 @@ pub fn routes(route: &mut Router) {
         route.post("/schedule/assign", schedule::assign);
         route.post("/schedule/jump-requests", schedule::request_jump);
         route.post("/schedule/jump-requests/{jump_request}/decide", schedule::decide_jump);
-        route.patch("/services/{rental_service}", schedule::update_service_rate);
         route.patch("/services/{rental_service}/rate", schedule::update_service_rate);
 
         // Phase 2: Operator field jobs & diesel logs

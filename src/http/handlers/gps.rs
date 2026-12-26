@@ -51,7 +51,13 @@ pub async fn save_field(
     Authenticated(user): Authenticated<User>,
     Valid(input): Valid<SaveGpsFieldInput>,
 ) -> laravel::Result<Redirect> {
+    if !input.confirmed_acres.is_finite() || input.confirmed_acres <= 0.0 {
+        return Err(laravel::abort(422));
+    }
     let farmer = Farmer::find_or_fail(input.farmer_id).await?;
+    if user.role == UserRole::Farmer && farmer.user_id != Some(user.id) {
+        return Err(laravel::abort(403));
+    }
     let bigha_sq_ft = match farmer.village_id {
         Some(vid) => Village::find(vid)
             .await?

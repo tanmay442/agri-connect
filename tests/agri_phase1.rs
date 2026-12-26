@@ -21,7 +21,7 @@ fn land_unit_conversion_matches_indore_bigha_standard() {
 
 #[test]
 fn fair_queue_scoring_enforces_manager_confirmation_for_crop_risk() {
-    // 4 days waiting (+8) + window <=2d (+4) + pushed back once (+3) = 15 pts
+    // 4 days waiting (+4) + window <=2d (+8) + pushed back once (+3) = 15 pts
     let unconfirmed = compute_priority_score(4, Some(2), false, true, false, 1, None);
     assert_eq!(unconfirmed.crop_risk_points, 0);
     assert_eq!(unconfirmed.effective_score, 15);
@@ -187,7 +187,7 @@ async fn scheduler_blocks_double_booking_and_owner_override_displaces_with_audit
         assert_eq!(displaced.pushed_back_count, initial_pushed_back + 1);
         assert_eq!(displaced.priority_score, initial_first_score + 3);
 
-        let audit = AuditLog::first_where(AuditLog::event.eq("assignment.owner_override"))
+        let audit = AuditLog::first_where(AuditLog::event.eq("schedule.assignment.overridden"))
             .await
             .expect("query audit")
             .expect("override audit log must exist");

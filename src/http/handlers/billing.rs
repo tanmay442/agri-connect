@@ -94,6 +94,14 @@ pub async fn send_bill(
         "sent"
     };
 
+    if bill.status == next_status
+        && bill.payment_mode == input.payment_mode
+        && bill.promised_pay_date == input.promised_pay_date
+        && bill.sent_at.is_some()
+    {
+        return Ok(redirect!(index));
+    }
+
     update!(bill {
         status: next_status,
         payment_mode: &input.payment_mode,
@@ -128,13 +136,21 @@ pub async fn record_payment(
     if !user.role.is_staff() {
         return Err(laravel::abort(403));
     }
+    if input.amount_paise <= 0 {
+        return Err(laravel::abort(422));
+    }
 
-    let amount = input.amount_paise.max(1);
+    let amount = input.amount_paise;
+    let trimmed_ref = input
+        .reference
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
 
     // Idempotent payment: ignore duplicate reference for the same bill (e.g. double-submit or retry).
-    if let Some(ref reference) = input.reference
-        && !reference.trim().is_empty()
-        && KhataPayment::first_where(KhataPayment::bill_id.eq(bill.id) & KhataPayment::reference.eq(reference.trim()))
+    if let Some(ref reference) = trimmed_ref
+        && KhataPayment::first_where(KhataPayment::bill_id.eq(bill.id) & KhataPayment::reference.eq(reference))
             .await?
             .is_some()
     {
@@ -152,7 +168,7 @@ pub async fn record_payment(
         farmer_id: bill.farmer_id,
         amount_paise: amount,
         method: &input.method,
-        reference: input.reference.as_deref(),
+        reference: trimmed_ref.as_deref(),
         recorded_by_user_id: user.id,
         paid_at: laravel::now(),
     })

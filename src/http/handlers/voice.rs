@@ -130,8 +130,13 @@ pub async fn turn(
         }
     }
 
-    let mut session = if let Some(sid) = input.session_id {
-        VoiceSession::find(sid).await?
+    let session = if let Some(sid) = input.session_id {
+        let found = VoiceSession::find(sid).await?;
+        if user.role == UserRole::Farmer {
+            found.filter(|s| s.user_id == Some(user.id))
+        } else {
+            found
+        }
     } else {
         VoiceSession::query()
             .filter(VoiceSession::user_id.eq(user.id) & VoiceSession::status.eq("active"))
@@ -140,7 +145,11 @@ pub async fn turn(
             .await?
     };
 
-    let default_farmer_id = if let Some(fid) = input.farmer_id {
+    let default_farmer_id = if user.role == UserRole::Farmer {
+        Farmer::first_where(Farmer::user_id.eq(user.id) & Farmer::deleted_at.is_null())
+            .await?
+            .map(|f| f.id)
+    } else if let Some(fid) = input.farmer_id {
         Some(fid)
     } else {
         Farmer::first_where(Farmer::user_id.eq(user.id) & Farmer::deleted_at.is_null())
@@ -148,8 +157,9 @@ pub async fn turn(
             .map(|f| f.id)
     };
 
-    if session.is_none() {
-        session = Some(
+    let mut sess = match session {
+        Some(existing) => existing,
+        None => {
             create!(VoiceSession {
                 ulid: str::ulid(),
                 user_id: Some(user.id),
@@ -157,11 +167,9 @@ pub async fn turn(
                 channel: "web_mic",
                 transcript_json: json!([]),
             })
-            .await?,
-        );
-    }
-
-    let mut sess = session.expect("session created");
+            .await?
+        }
+    };
     if sess.farmer_id.is_none() && default_farmer_id.is_some() {
         update!(sess {
             farmer_id: default_farmer_id,
@@ -197,6 +205,9 @@ pub async fn simulate_missed_call(
     Authenticated(user): Authenticated<User>,
     Valid(input): Valid<SimulateMissedCallInput>,
 ) -> laravel::Result<Redirect> {
+    if !user.role.is_staff() {
+        return Err(laravel::abort(403));
+    }
     let phone = normalize_phone(&input.phone);
     let farmer = Farmer::first_where(Farmer::phone.eq(&phone) & Farmer::deleted_at.is_null()).await?;
 
@@ -239,6 +250,9 @@ pub async fn simulate_telegram_contact(
     Authenticated(user): Authenticated<User>,
     Valid(input): Valid<TelegramContactInput>,
 ) -> laravel::Result<Redirect> {
+    if !user.role.is_staff() {
+        return Err(laravel::abort(403));
+    }
     let phone = normalize_phone(&input.phone);
     let Some(mut farmer) = Farmer::first_where(Farmer::phone.eq(&phone) & Farmer::deleted_at.is_null()).await? else {
         let _ = inertia::flash(
@@ -296,6 +310,9 @@ pub async fn simulate_telegram_message(
     Authenticated(user): Authenticated<User>,
     Valid(input): Valid<TelegramMessageInput>,
 ) -> laravel::Result<Redirect> {
+    if !user.role.is_staff() {
+        return Err(laravel::abort(403));
+    }
     let farmer =
         Farmer::first_where(Farmer::telegram_chat_id.eq(Some(input.chat_id)) & Farmer::deleted_at.is_null()).await?;
 
@@ -360,6 +377,19 @@ pub async fn resolve_intake(
         status: &input.status,
         handled_by_user_id: Some(user.id),
     })
+    .await?;
+
+    dharti::record_audit(
+        Some(user.id),
+        "user",
+        "intake.resolved",
+        "intake_item",
+        intake_item.id.to_string(),
+        format!("Marked intake item #{} as {}", intake_item.id, input.status),
+        None,
+        None,
+        Some(json!({ "status": input.status })),
+    )
     .await?;
 
     let _ = inertia::flash("toast", format!("इनबॉक्स आइटम अपडेट हुआ ({})", input.status));
@@ -622,15 +652,38 @@ async fn process_voice_turn(
                 return Ok((hi, en, Some(existing.booking_code)));
             }
 
-            let farmer_id = sess.farmer_id.unwrap_or(1);
+            let Some(farmer_id) = sess.farmer_id else {
+                let hi = "कृपया पहले किसान चुनें ताकि मैं आपकी बुकिंग दर्ज कर सकूँ।".to_string();
+                let en = "Please select a farmer before confirming the booking.".to_string();
+                history.push(json!({ "role": "assistant", "text": hi }));
+                update!(sess {
+                    awaiting_confirm: false,
+                    transcript_json: json!(history),
+                })
+                .await?;
+                return Ok((hi, en, None));
+            };
             let service_slug = sess.service_slug.as_deref().unwrap_or("tractor_rotavator");
-            let service = RentalService::first_where(RentalService::slug.eq(service_slug))
-                .await?
-                .expect("service exists");
-            let preferred_date = sess
-                .preferred_date
-                .unwrap_or_else(|| today_iso.parse().expect("valid date"));
-            let code = format!("DH-{}", str::ulid().to_string()[..6].to_uppercase());
+            let mut service = RentalService::first_where(RentalService::slug.eq(service_slug)).await?;
+            if service.is_none() {
+                dharti::ensure_seed_data().await?;
+                service = RentalService::first_where(RentalService::slug.eq(service_slug)).await?;
+            }
+            let Some(service) = service else {
+                let hi = "चुनी गई मशीन सेवा उपलब्ध नहीं मिली। कृपया ट्रैक्टर, सीड ड्रिल या हार्वेस्टर में से चुनें।".to_string();
+                let en = "Selected machine service was not found. Please pick Tractor, Seed Drill, or Harvester."
+                    .to_string();
+                history.push(json!({ "role": "assistant", "text": hi }));
+                update!(sess {
+                    awaiting_confirm: false,
+                    service_slug: None,
+                    transcript_json: json!(history),
+                })
+                .await?;
+                return Ok((hi, en, None));
+            };
+            let preferred_date = sess.preferred_date.unwrap_or_else(|| laravel::now().date());
+            let code = format!("DH-{}", &str::ulid().to_string()[18..26]);
 
             let booking = create!(Booking {
                 ulid: str::ulid(),

@@ -87,6 +87,9 @@ pub async fn store_entry(
     if !user.role.can_override_queue() {
         return Err(laravel::abort(403));
     }
+    if input.amount_paise <= 0 {
+        return Err(laravel::abort(422));
+    }
 
     // Idempotency guard against accidental duplicate submission of the exact same financial entry
     if FinancialEntry::first_where(
@@ -107,8 +110,8 @@ pub async fn store_entry(
         machine_id: input.machine_id,
         operator_id: input.operator_id,
         title: &input.title,
-        amount_paise: input.amount_paise.max(0),
-        subsidy_percent: input.subsidy_percent,
+        amount_paise: input.amount_paise,
+        subsidy_percent: input.subsidy_percent.map(|p| p.clamp(0, 100)),
         claim_status: &input.claim_status,
         entry_date: input.entry_date,
         notes: input.notes.as_deref(),
@@ -154,7 +157,7 @@ pub async fn export_csv(
         csv.push_str(&format!(
             "Machine,{},\"{}\",{:.2},{:.2},{:.1},{:.1},{}\n",
             m.code,
-            m.name,
+            m.name.replace('"', "\"\""),
             m.income_paise as f64 / 100.0,
             m.cost_paise as f64 / 100.0,
             m.busy_hours,
@@ -165,7 +168,7 @@ pub async fn export_csv(
     for v in &village_dues {
         csv.push_str(&format!(
             "VillageDue,\"{}\",\"{} farmers\",0.00,{:.2},0,0,outstanding\n",
-            v.village_name,
+            v.village_name.replace('"', "\"\""),
             v.farmers_with_dues,
             v.dues_paise as f64 / 100.0
         ));
@@ -174,7 +177,7 @@ pub async fn export_csv(
         csv.push_str(&format!(
             "FinancialEntry,{},\"{}\",0.00,{:.2},0,0,{}\n",
             e.entry_type,
-            e.title,
+            e.title.replace('"', "\"\""),
             e.amount_paise as f64 / 100.0,
             e.claim_status
         ));

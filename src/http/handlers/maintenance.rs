@@ -78,6 +78,19 @@ pub async fn report_breakdown(
     }
 
     let mut machine = Machine::find_or_fail(input.machine_id).await?;
+
+    // Idempotent guard: ignore duplicate open ticket for the exact same machine & issue.
+    if MaintenanceTicket::first_where(
+        MaintenanceTicket::machine_id.eq(machine.id)
+            & MaintenanceTicket::ticket_type.eq(&input.ticket_type)
+            & MaintenanceTicket::issue.eq(&input.issue)
+            & MaintenanceTicket::status.eq("open"),
+    )
+    .await?
+    .is_some()
+    {
+        return Ok(redirect!(index));
+    }
     let affected = Assignment::query()
         .filter(
             Assignment::machine_id.eq(machine.id)
@@ -153,7 +166,11 @@ pub async fn mark_repaired(
     .await?;
 
     if let Some(mut machine) = Machine::find(maintenance_ticket.machine_id).await? {
-        let next_due = machine.engine_hours + input.service_interval_hours.unwrap_or(250.0);
+        let interval = input
+            .service_interval_hours
+            .filter(|h| h.is_finite() && *h > 0.0)
+            .unwrap_or(250.0);
+        let next_due = machine.engine_hours + interval;
         update!(machine {
             status: "available",
             service_due_hours: next_due,
@@ -185,26 +202,48 @@ pub async fn store_part(
     if !user.role.is_staff() {
         return Err(laravel::abort(403));
     }
+    if input.quantity_on_hand < 0 || input.unit_cost_paise < 0 {
+        return Err(laravel::abort(422));
+    }
 
-    if let Some(mut existing) = SparePart::first_where(SparePart::sku.eq(&input.sku)).await? {
+    let part_id = if let Some(mut existing) = SparePart::first_where(SparePart::sku.eq(&input.sku)).await? {
         update!(existing {
             name: &input.name,
-            quantity_on_hand: input.quantity_on_hand.max(0),
+            quantity_on_hand: input.quantity_on_hand,
             reorder_level: input.reorder_level.unwrap_or(existing.reorder_level).max(0),
-            unit_cost_paise: input.unit_cost_paise.max(0),
+            unit_cost_paise: input.unit_cost_paise,
         })
         .await?;
+        existing.id
     } else {
-        create!(SparePart {
+        let created = create!(SparePart {
             ulid: str::ulid(),
             sku: &input.sku,
             name: &input.name,
-            quantity_on_hand: input.quantity_on_hand.max(0),
+            quantity_on_hand: input.quantity_on_hand,
             reorder_level: input.reorder_level.unwrap_or(3).max(0),
-            unit_cost_paise: input.unit_cost_paise.max(0),
+            unit_cost_paise: input.unit_cost_paise,
         })
         .await?;
-    }
+        created.id
+    };
+
+    dharti::record_audit(
+        Some(user.id),
+        "user",
+        "maintenance.part_saved",
+        "spare_part",
+        part_id.to_string(),
+        format!("Saved spare part {} ({})", input.name, input.sku),
+        None,
+        None,
+        Some(json!({
+            "sku": input.sku,
+            "quantity_on_hand": input.quantity_on_hand,
+            "unit_cost_paise": input.unit_cost_paise,
+        })),
+    )
+    .await?;
 
     let _ = inertia::flash("toast", format!("स्पेयर पार्ट {} अपडेट हुआ", input.name));
     Ok(redirect!(index))

@@ -98,7 +98,7 @@ pub async fn verify_otp(auth: Auth<User>, Valid(input): Valid<VerifyOtpInput>) -
             email_verified_at: laravel::now(),
             phone: Some(&phone),
             role: UserRole::Farmer,
-            preferred_lang: "hi",
+            preferred_lang: "en",
             last_seen_at: laravel::now(),
         })
         .await?
@@ -145,6 +145,7 @@ pub async fn verify_otp(auth: Auth<User>, Valid(input): Valid<VerifyOtpInput>) -
         .await?;
 
         if let Some(area_val) = input.first_field_area
+            && area_val.is_finite()
             && area_val > 0.0
         {
             let unit = input.first_field_unit.as_deref().unwrap_or("bigha");
@@ -233,11 +234,7 @@ pub async fn demo_login(auth: Auth<User>, Valid(input): Valid<DemoLoginInput>) -
             email_verified_at: laravel::now(),
             phone: Some(phone),
             role,
-            preferred_lang: if matches!(role, UserRole::Farmer | UserRole::Operator) {
-                "hi"
-            } else {
-                "en"
-            },
+            preferred_lang: "en",
             last_seen_at: laravel::now(),
         })
         .await?

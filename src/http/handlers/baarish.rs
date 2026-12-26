@@ -77,6 +77,7 @@ pub async fn propose(
     }
 
     let shift_hours = input.shift_hours.unwrap_or(24).clamp(4, 96);
+    let rain_mm = input.rain_mm.map(|mm| mm.max(0));
     let scheduled = Assignment::query()
         .filter(Assignment::deleted_at.is_null() & Assignment::status.eq("scheduled"))
         .with((Assignment::booking, Assignment::machine))
@@ -137,10 +138,7 @@ pub async fn propose(
     }
 
     let count = shifts.len();
-    let rain_info = input
-        .rain_mm
-        .map(|mm| format!(" ({mm} mm rainfall)"))
-        .unwrap_or_default();
+    let rain_info = rain_mm.map(|mm| format!(" ({mm} mm rainfall)")).unwrap_or_default();
 
     // Clear, honest explanation (AI-ready explainer slot; deterministic fallback guarantees zero downtime).
     let explanation_hi = format!(
@@ -160,7 +158,7 @@ pub async fn propose(
         ulid: str::ulid(),
         trigger_type: &input.trigger_type,
         trigger_note: input.trigger_note.as_deref(),
-        rain_mm: input.rain_mm,
+        rain_mm,
         shift_hours,
         affected_assignments_json: json!(shifts),
         ai_explanation_hi: Some(&explanation_hi),
@@ -317,6 +315,19 @@ pub async fn reject(
         approved_by_user_id: Some(user.id),
         approved_at: Some(laravel::now()),
     })
+    .await?;
+
+    dharti::record_audit(
+        Some(user.id),
+        "user",
+        "baarish.rejected",
+        "baarish_plan",
+        baarish_plan.id.to_string(),
+        format!("Rejected Baarish replan #{}", baarish_plan.id),
+        baarish_plan.trigger_note.clone(),
+        None,
+        Some(json!({ "status": "rejected" })),
+    )
     .await?;
 
     let _ = inertia::flash("toast", "प्रस्तावित री-प्लान रद्द किया गया");

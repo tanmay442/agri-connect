@@ -174,12 +174,16 @@ pub async fn update_service_rate(
     if !user.role.can_override_queue() {
         return Err(laravel::abort(403));
     }
+    if input.rate_paise <= 0 {
+        return Err(laravel::abort(422));
+    }
 
     let old_rate = rental_service.rate_paise;
-    update!(rental_service {
-        rate_paise: input.rate_paise.max(100),
-    })
-    .await?;
+    let new_rate = input.rate_paise.max(100);
+    if old_rate == new_rate {
+        return Ok(redirect!(index));
+    }
+    update!(rental_service { rate_paise: new_rate }).await?;
 
     dharti::record_audit(
         Some(user.id),
@@ -209,11 +213,26 @@ pub async fn request_jump(
     }
 
     let booking = Booking::find_or_fail(input.booking_id).await?;
+    let clamped_score = input.requested_score.clamp(0, 100);
+
+    // Idempotent guard: ignore duplicate identical pending jump request on the same booking.
+    if JumpRequest::first_where(
+        JumpRequest::booking_id.eq(booking.id)
+            & JumpRequest::status.eq("pending")
+            & JumpRequest::requested_score.eq(clamped_score)
+            & JumpRequest::reason.eq(&input.reason),
+    )
+    .await?
+    .is_some()
+    {
+        return Ok(redirect!(index));
+    }
+
     let req = create!(JumpRequest {
         ulid: str::ulid(),
         booking_id: booking.id,
         requested_by_user_id: user.id,
-        requested_score: input.requested_score.clamp(0, 100),
+        requested_score: clamped_score,
         reason: &input.reason,
         status: "pending",
     })
@@ -283,6 +302,22 @@ pub async fn decide_jump(
             input.decision_note.or_else(|| Some(jump_request.reason.clone())),
             Some(json!({ "priority_score": old_score })),
             Some(json!({ "priority_score": jump_request.requested_score })),
+        )
+        .await?;
+    } else {
+        dharti::record_audit(
+            Some(user.id),
+            "user",
+            "queue.jump_rejected",
+            "booking",
+            jump_request.booking_id.to_string(),
+            format!(
+                "Owner rejected priority jump request #{} (requested {} pts)",
+                jump_request.id, jump_request.requested_score
+            ),
+            input.decision_note.or_else(|| Some(jump_request.reason.clone())),
+            None,
+            Some(json!({ "status": "rejected" })),
         )
         .await?;
     }

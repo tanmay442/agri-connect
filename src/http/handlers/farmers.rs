@@ -89,6 +89,9 @@ pub async fn store(
     Authenticated(user): Authenticated<User>,
     Valid(input): Valid<StoreFarmerInput>,
 ) -> laravel::Result<Redirect> {
+    if user.role == UserRole::Farmer {
+        return Err(laravel::abort(403));
+    }
     let digits: String = input.phone.chars().filter(char::is_ascii_digit).collect();
     let phone = if digits.len() > 10 {
         digits[digits.len() - 10..].to_string()
@@ -152,7 +155,13 @@ pub async fn store_field(
     Authenticated(user): Authenticated<User>,
     Valid(input): Valid<StoreFieldInput>,
 ) -> laravel::Result<Redirect> {
+    if !input.area_value.is_finite() || input.area_value <= 0.0 {
+        return Err(laravel::abort(422));
+    }
     let farmer = Farmer::find_or_fail(input.farmer_id).await?;
+    if user.role == UserRole::Farmer && farmer.user_id != Some(user.id) {
+        return Err(laravel::abort(403));
+    }
     let bigha_sq_ft = match farmer.village_id {
         Some(vid) => Village::find(vid)
             .await?
@@ -208,6 +217,15 @@ pub async fn update_village(
         return Err(laravel::abort(403));
     }
 
+    let next_bigha = input.bigha_sq_ft.clamp(5_000, 30_000);
+    let next_travel = input.travel_minutes.clamp(5, 180);
+    if village.bigha_sq_ft == next_bigha
+        && village.travel_minutes == next_travel
+        && village.is_verified == input.is_verified
+    {
+        return Ok(redirect!(index));
+    }
+
     let old = json!({
         "bigha_sq_ft": village.bigha_sq_ft,
         "travel_minutes": village.travel_minutes,
@@ -215,8 +233,8 @@ pub async fn update_village(
     });
 
     update!(village {
-        bigha_sq_ft: input.bigha_sq_ft.clamp(5_000, 30_000),
-        travel_minutes: input.travel_minutes.clamp(5, 180),
+        bigha_sq_ft: next_bigha,
+        travel_minutes: next_travel,
         is_verified: input.is_verified,
     })
     .await?;

@@ -108,16 +108,20 @@ pub async fn store(
     Valid(input): Valid<StoreBookingInput>,
 ) -> laravel::Result<Redirect> {
     let farmer = Farmer::find_or_fail(input.farmer_id).await?;
+    if user.role == UserRole::Farmer && farmer.user_id != Some(user.id) {
+        return Err(laravel::abort(403));
+    }
     let service = RentalService::find_or_fail(input.service_id).await?;
 
     let (quoted_rate_paise, group_discount_applied) = compute_rate(&farmer, &service).await?;
     let after_rain = input.after_rain.unwrap_or(false);
     let crop_at_risk = input.crop_at_risk.unwrap_or(false);
     let crop_at_risk_confirmed = crop_at_risk && user.role.can_schedule();
+    let window_closes_in_days = input.window_closes_in_days.map(|d| d.max(0));
 
     let breakdown = compute_priority_score(
         0,
-        input.window_closes_in_days,
+        window_closes_in_days,
         after_rain,
         crop_at_risk,
         crop_at_risk_confirmed,
@@ -125,7 +129,7 @@ pub async fn store(
         None,
     );
 
-    let code = format!("DH-{}", str::ulid().to_string()[..6].to_uppercase());
+    let code = format!("DH-{}", &str::ulid().to_string()[18..26]);
     let booking = create!(Booking {
         ulid: str::ulid(),
         booking_code: &code,
@@ -141,7 +145,7 @@ pub async fn store(
         } else {
             "app"
         },
-        window_closes_in_days: input.window_closes_in_days,
+        window_closes_in_days,
         after_rain,
         crop_at_risk,
         crop_at_risk_confirmed,
@@ -196,7 +200,7 @@ pub async fn store_group(
             continue;
         };
         let (quoted_rate_paise, group_discount_applied) = compute_rate(&farmer, &service).await?;
-        let code = format!("DH-{}", str::ulid().to_string()[..6].to_uppercase());
+        let code = format!("DH-{}", &str::ulid().to_string()[18..26]);
         create!(Booking {
             ulid: str::ulid(),
             booking_code: &code,
@@ -217,6 +221,24 @@ pub async fn store_group(
         created_count += 1;
     }
 
+    if created_count > 0 {
+        dharti::record_audit(
+            Some(user.id),
+            "user",
+            "booking.group_created",
+            "booking_batch",
+            batch,
+            format!(
+                "Booked {created_count} families in one group batch ({})",
+                service.name_en
+            ),
+            None,
+            None,
+            Some(json!({ "service_id": service.id, "count": created_count })),
+        )
+        .await?;
+    }
+
     let _ = inertia::flash("toast", format!("Booked {created_count} families in one group batch"));
 
     Ok(redirect!(index))
@@ -234,6 +256,10 @@ pub async fn override_booking(
         return Err(laravel::abort(403));
     }
 
+    if input.quoted_rate_paise.is_some_and(|r| r < 0) {
+        return Err(laravel::abort(422));
+    }
+
     let old = json!({
         "priority_score": booking.priority_score,
         "manual_score_override": booking.manual_score_override,
@@ -242,7 +268,10 @@ pub async fn override_booking(
     });
 
     let crop_at_risk_confirmed = input.crop_at_risk_confirmed.unwrap_or(booking.crop_at_risk_confirmed);
-    let manual_score_override = input.manual_score_override.or(booking.manual_score_override);
+    let manual_score_override = input
+        .manual_score_override
+        .map(|s| s.clamp(0, 100))
+        .or(booking.manual_score_override);
     let quoted_rate_paise = input.quoted_rate_paise.unwrap_or(booking.quoted_rate_paise);
 
     let breakdown = compute_priority_score(
@@ -254,6 +283,14 @@ pub async fn override_booking(
         booking.pushed_back_count,
         manual_score_override,
     );
+
+    if booking.crop_at_risk_confirmed == crop_at_risk_confirmed
+        && booking.manual_score_override == manual_score_override
+        && booking.priority_score == breakdown.effective_score
+        && booking.quoted_rate_paise == quoted_rate_paise
+    {
+        return Ok(Redirect::to("/schedule"));
+    }
 
     update!(booking {
         crop_at_risk_confirmed,

@@ -1,4 +1,8 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use laravel::db;
+
+static SEEDED: AtomicBool = AtomicBool::new(false);
 use laravel::model::{create, update};
 use laravel::str;
 use laravel::time::Timestamp;
@@ -42,8 +46,15 @@ pub async fn record_audit(
 /// Seeds Dharti Agri Rentals Indore demo data idempotently if empty.
 /// Uses bulk INSERT statements so seeding finishes in < 1s even against remote Neon Postgres.
 pub async fn ensure_seed_data() -> laravel::Result<()> {
+    let is_testing = std::env::var("APP_ENV").as_deref() == Ok("testing");
+    if !is_testing && SEEDED.load(Ordering::Relaxed) {
+        return Ok(());
+    }
     let service_count = RentalService::query().count().await?;
     if service_count > 0 {
+        if !is_testing {
+            SEEDED.store(true, Ordering::Relaxed);
+        }
         return Ok(());
     }
 
@@ -290,12 +301,19 @@ pub async fn assign_booking_atomically(
 
     let mid = machine_id as i64;
     let oid = operator_id.map(|id| id as i64);
+    let safe_travel_minutes = travel_minutes.max(0);
 
     let result: laravel::Result<Result<Assignment, String>> = db::transaction(async |_| {
-        // Row-lock the target machine so two concurrent bookings can never claim the same slot...
+        // Row-lock the target machine (and optional operator) so two concurrent bookings can never claim the same slot...
         let _locked = db::query!("SELECT id FROM machines WHERE id = {mid} FOR UPDATE")
             .select_one()
             .await?;
+
+        if let Some(op_i64) = oid {
+            let _locked_op = db::query!("SELECT id FROM operators WHERE id = {op_i64} FOR UPDATE")
+                .select_one()
+                .await?;
+        }
 
         if let Some(op_id) = operator_id
             && let Some(op) = Operator::find(op_id).await?
@@ -324,11 +342,9 @@ pub async fn assign_booking_atomically(
                 ));
             }
 
-            let reason_text = override_reason
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .ok_or_else(|| laravel::Error::msg("Owner override requires a logged reason."))?;
+            let Some(reason_text) = override_reason.as_deref().map(str::trim).filter(|s| !s.is_empty()) else {
+                return Ok(Err("Owner override requires a logged reason.".into()));
+            };
 
             // Displace conflicting assignments and award +3 priority points to displaced bookings
             for conflict_id in conflicting_machine {
@@ -388,7 +404,7 @@ pub async fn assign_booking_atomically(
             operator_id,
             starts_at,
             ends_at,
-            travel_minutes,
+            travel_minutes: safe_travel_minutes,
             status: "scheduled",
             override_reason: override_reason.as_deref(),
             assigned_by: Some(actor.id),
@@ -403,7 +419,15 @@ pub async fn assign_booking_atomically(
     })
     .await;
 
-    let outcome = result?;
+    let outcome = match result {
+        Ok(inner) => inner,
+        Err(err) => {
+            if let Some(conflict_msg) = pg_exclusion_conflict_message(&err) {
+                return Ok(Err(conflict_msg.to_string()));
+            }
+            return Err(err);
+        }
+    };
     if let Ok(ref assignment) = outcome {
         let _ = record_audit(
             Some(actor.id),
@@ -432,4 +456,30 @@ pub async fn assign_booking_atomically(
     }
 
     Ok(outcome)
+}
+
+/// Detects PostgreSQL exclusion-constraint violations (SQLSTATE `23P01`) from `EXCLUDE USING gist`
+/// on `assignments` so concurrent double-bookings return a friendly `409 Conflict` instead of 500.
+fn pg_exclusion_conflict_message(err: &laravel::Error) -> Option<&'static str> {
+    let debug_text = format!("{err:?}");
+    let display_text = err.to_string();
+    let is_exclusion = debug_text.contains("23P01")
+        || display_text.contains("23P01")
+        || debug_text.contains("assignments_no_machine_overlap")
+        || debug_text.contains("assignments_no_operator_overlap")
+        || display_text.contains("assignments_no_machine_overlap")
+        || display_text.contains("assignments_no_operator_overlap")
+        || display_text.contains("conflicting key value violates exclusion constraint");
+
+    if !is_exclusion {
+        return None;
+    }
+
+    if debug_text.contains("assignments_no_operator_overlap")
+        || display_text.contains("assignments_no_operator_overlap")
+    {
+        Some("Operator conflict: selected operator is already assigned to another job in this window.")
+    } else {
+        Some("Double-booking blocked: this machine is already assigned during the selected time window.")
+    }
 }

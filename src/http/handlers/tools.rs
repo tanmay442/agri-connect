@@ -80,6 +80,9 @@ pub async fn checkout(
     }
 
     let mut tool = Machine::find_or_fail(input.machine_id).await?;
+    if tool.category != "small_tool" {
+        return Err(laravel::abort(422));
+    }
     let farmer = Farmer::find_or_fail(input.farmer_id).await?;
 
     let loan = create!(ToolLoan {
