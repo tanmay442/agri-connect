@@ -117,7 +117,7 @@ pub async fn save_field(
     let _ = inertia::flash(
         "toast",
         format!(
-            "GPS खेत '{}' सहेजा गया ({:.2} एकड़ पक्का)",
+            "GPS field '{}' saved ({:.2} acres confirmed)",
             field.name, input.confirmed_acres
         ),
     );

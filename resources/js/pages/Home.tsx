@@ -1,5 +1,16 @@
 import { Link, usePage } from '@inertiajs/react';
-import { CalendarClock, Check, Mic, PlusCircle, Tractor, Users, Volume2 } from 'lucide-react';
+import {
+    BookOpenText,
+    CalendarClock,
+    Check,
+    Mic,
+    Package,
+    PlusCircle,
+    Tractor,
+    Users,
+    Volume2,
+    Wrench,
+} from 'lucide-react';
 import { useState } from 'react';
 import { ServiceLineArt } from '@/components/ServiceLineArt';
 import { statusLabel } from '@/components/StatusMark';
@@ -32,6 +43,8 @@ interface Props {
         farmers_count: number;
         waiting_count: number;
         unverified_villages: number;
+        open_tickets: number;
+        low_stock_parts: number;
     };
 }
 
@@ -122,6 +135,28 @@ export default function Home({
                             >
                                 <PlusCircle className="size-5" />
                                 <span>{lang === 'hi' ? 'मशीन चुनें' : 'Choose Machine'}</span>
+                            </Link>
+                        </CardContent>
+                    </Card>
+
+                    <Card>
+                        <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="flex items-center gap-3">
+                                <BookOpenText className="size-6 shrink-0 text-leaf" />
+                                <div>
+                                    <div className="text-sm text-muted-foreground">
+                                        {lang === 'hi' ? 'मेरा खाता बकाया' : 'My Khata Dues'}
+                                    </div>
+                                    <div className="text-2xl font-bold tabular-nums text-foreground">
+                                        {formatInr(my_farmer?.dues_paise ?? 0)}
+                                    </div>
+                                </div>
+                            </div>
+                            <Link
+                                href="/billing"
+                                className="inline-flex min-h-12 shrink-0 items-center justify-center rounded-md border-2 border-teal bg-card px-5 text-base font-semibold text-foreground hover:bg-teal hover:text-background"
+                            >
+                                {lang === 'hi' ? 'बिल व UPI QR देखें' : 'View Bills & UPI QR'}
                             </Link>
                         </CardContent>
                     </Card>
@@ -284,7 +319,68 @@ export default function Home({
         );
     }
 
+    if (user?.role === 'mechanic') {
+        return (
+            <AgriShell
+                title={lang === 'hi' ? `नमस्ते, ${user.name}` : `Namaste, ${user.name}`}
+                subtitle={lang === 'hi' ? 'मरम्मत कतार व स्पेयर पार्ट्स' : 'Repair queue and spare parts'}
+                lang={lang}
+                onLangChange={setLang}
+            >
+                <div className="space-y-6">
+                    <Card>
+                        <CardContent className="flex flex-col items-center gap-4 py-8 text-center">
+                            <div className="flex size-20 items-center justify-center rounded-full border-2 border-teal bg-mustard text-foreground">
+                                <Wrench className="size-9" />
+                            </div>
+                            <div>
+                                <div className="text-3xl font-bold tabular-nums text-foreground">
+                                    {stats.open_tickets}
+                                </div>
+                                <p className="mt-1 text-base text-muted-foreground">
+                                    {lang === 'hi'
+                                        ? 'मशीनें मरम्मत का इंतज़ार कर रही हैं'
+                                        : stats.open_tickets === 1
+                                          ? 'machine waiting for repair'
+                                          : 'machines waiting for repair'}
+                                </p>
+                            </div>
+                            <Link
+                                href="/maintenance?section=tickets"
+                                className="inline-flex min-h-12 items-center gap-2 rounded-md bg-mustard px-7 text-base font-bold text-foreground hover:bg-mustard/85"
+                            >
+                                <Wrench className="size-5" />
+                                <span>{lang === 'hi' ? 'मरम्मत कतार खोलें' : 'Open Repair Queue'}</span>
+                            </Link>
+                        </CardContent>
+                    </Card>
+
+                    {stats.low_stock_parts > 0 && (
+                        <Link
+                            href="/maintenance?section=parts"
+                            className="flex min-h-12 items-center gap-3 rounded-xl border-2 border-sage bg-card p-4 text-base transition-colors hover:border-teal"
+                        >
+                            <Package className="size-6 shrink-0 text-leaf" />
+                            <span className="font-semibold text-foreground">
+                                {lang === 'hi'
+                                    ? `${stats.low_stock_parts} स्पेयर पार्ट्स का स्टॉक कम है`
+                                    : `${stats.low_stock_parts} spare ${stats.low_stock_parts === 1 ? 'part is' : 'parts are'} low on stock`}
+                            </span>
+                        </Link>
+                    )}
+                </div>
+            </AgriShell>
+        );
+    }
+
     // Staff / Sarpanch / Manager / Owner Home
+    const primaryAction =
+        user?.role === 'operator'
+            ? { href: '/jobs', hi: 'आज के जॉब', en: "Today's jobs" }
+            : user?.role === 'sarpanch'
+              ? { href: '/bookings?section=group', hi: 'गाँव के लिए बुक करें', en: 'Book for Village' }
+              : { href: '/bookings', hi: 'नई बुकिंग', en: 'New Booking' };
+
     return (
         <AgriShell
             title={lang === 'hi' ? 'धरती कृषि किराया — नियंत्रण कक्ष' : 'Dharti Operations Overview'}
@@ -299,19 +395,11 @@ export default function Home({
                 <div className="flex flex-wrap items-center gap-3">
                     {/* Operators work from their job list, so that is their primary action. */}
                     <Link
-                        href={user?.role === 'operator' ? '/jobs' : '/bookings'}
+                        href={primaryAction.href}
                         className="inline-flex min-h-12 items-center gap-2 rounded-md bg-mustard px-5 text-base font-bold text-foreground hover:bg-mustard/85"
                     >
                         {user?.role === 'operator' ? <Tractor className="size-5" /> : <PlusCircle className="size-5" />}
-                        <span>
-                            {user?.role === 'operator'
-                                ? lang === 'hi'
-                                    ? 'आज के जॉब'
-                                    : "Today's jobs"
-                                : lang === 'hi'
-                                  ? 'नई बुकिंग'
-                                  : 'New Booking'}
-                        </span>
+                        <span>{lang === 'hi' ? primaryAction.hi : primaryAction.en}</span>
                     </Link>
                     {user?.role !== 'sarpanch' && (
                         <Link
@@ -475,31 +563,35 @@ export default function Home({
                             </CardContent>
                         </Card>
 
-                        <Card>
-                            <CardHeader>
-                                <CardTitle className="flex items-center gap-2 text-lg font-bold text-foreground">
-                                    <Users className="size-5 text-leaf" />
-                                    <span>{lang === 'hi' ? 'ऑडिट लॉग (हाल के बदलाव)' : 'Recent Audit Trail'}</span>
-                                </CardTitle>
-                            </CardHeader>
-                            <CardContent>
-                                {recent_audit.length === 0 ? (
-                                    <p className="text-base text-muted-foreground">No audit entries yet.</p>
-                                ) : (
-                                    <div className="space-y-3">
-                                        {recent_audit.slice(0, 5).map((entry) => (
-                                            <div key={entry.id} className="text-sm">
-                                                <div className="font-semibold text-foreground">{entry.summary}</div>
-                                                {entry.reason && (
-                                                    <div className="text-muted-foreground">Reason: {entry.reason}</div>
-                                                )}
-                                                <Separator className="mt-2 bg-sage/50" />
-                                            </div>
-                                        ))}
-                                    </div>
-                                )}
-                            </CardContent>
-                        </Card>
+                        {user?.role !== 'sarpanch' && (
+                            <Card>
+                                <CardHeader>
+                                    <CardTitle className="flex items-center gap-2 text-lg font-bold text-foreground">
+                                        <Users className="size-5 text-leaf" />
+                                        <span>{lang === 'hi' ? 'ऑडिट लॉग (हाल के बदलाव)' : 'Recent Audit Trail'}</span>
+                                    </CardTitle>
+                                </CardHeader>
+                                <CardContent>
+                                    {recent_audit.length === 0 ? (
+                                        <p className="text-base text-muted-foreground">No audit entries yet.</p>
+                                    ) : (
+                                        <div className="space-y-3">
+                                            {recent_audit.slice(0, 5).map((entry) => (
+                                                <div key={entry.id} className="text-sm">
+                                                    <div className="font-semibold text-foreground">{entry.summary}</div>
+                                                    {entry.reason && (
+                                                        <div className="text-muted-foreground">
+                                                            Reason: {entry.reason}
+                                                        </div>
+                                                    )}
+                                                    <Separator className="mt-2 bg-sage/50" />
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </CardContent>
+                            </Card>
+                        )}
                     </div>
                 </div>
             </div>

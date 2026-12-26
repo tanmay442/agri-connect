@@ -7,12 +7,14 @@ import {
     ChevronRight,
     CloudRain,
     Compass,
+    Hammer,
     HelpCircle,
     History,
     Home,
     Languages,
     LogOut,
     Mic,
+    Package,
     PlusCircle,
     Tractor,
     Users,
@@ -66,6 +68,14 @@ interface NavSection {
     roles?: UserRole[];
 }
 
+interface SimpleNavItem {
+    href: string;
+    hi: string;
+    en: string;
+    icon: LucideIcon;
+    isActive: boolean;
+}
+
 interface NavItem {
     href: string;
     matches?: string[];
@@ -76,8 +86,8 @@ interface NavItem {
     sections?: NavSection[];
 }
 
+/** Only managers and owners get the full operations sidebar; everyone else uses a lean nav. */
 const MANAGERS: UserRole[] = ['manager', 'owner'];
-const BACK_OFFICE: UserRole[] = ['manager', 'owner', 'mechanic'];
 
 /** Every page sub-section lives here, so pages never need their own tab strip. */
 const STAFF_NAV: NavItem[] = [
@@ -113,7 +123,7 @@ const STAFF_NAV: NavItem[] = [
         hi: 'कतार व शेड्यूल',
         en: 'Queue & Schedule',
         icon: CalendarClock,
-        roles: BACK_OFFICE,
+        roles: MANAGERS,
         sections: [
             { section: 'queue', hi: 'निष्पक्ष कतार', en: 'Fair Queue' },
             { section: 'assignments', hi: 'तय स्लॉट', en: 'Scheduled Slots' },
@@ -127,7 +137,7 @@ const STAFF_NAV: NavItem[] = [
         hi: 'फील्ड जॉब व डीज़ल',
         en: 'Field Jobs & Diesel',
         icon: Tractor,
-        roles: BACK_OFFICE,
+        roles: MANAGERS,
         sections: [
             { section: 'jobs', hi: 'चालू व पूरे जॉब', en: 'Active & Completed Jobs' },
             { section: 'fuel', hi: 'डीज़ल व गड़बड़ी', en: 'Diesel & Anomalies' },
@@ -146,9 +156,11 @@ const STAFF_NAV: NavItem[] = [
         hi: 'आवाज़ व इनबॉक्स',
         en: 'Voice & Intake',
         icon: Mic,
+        // Farmers reach /voice from the big mic on Home, so only managers need it in the sidebar.
+        roles: MANAGERS,
         sections: [
             { section: 'assistant', hi: 'आवाज़ सहायक (माइक)', en: 'Web Mic Assistant' },
-            { section: 'inbox', hi: 'यूनिफाइड इनबॉक्स (टेलीग्राम)', en: 'Unified Inbox', roles: BACK_OFFICE },
+            { section: 'inbox', hi: 'यूनिफाइड इनबॉक्स (टेलीग्राम)', en: 'Unified Inbox' },
         ],
     },
     {
@@ -156,7 +168,7 @@ const STAFF_NAV: NavItem[] = [
         hi: 'मालिक वित्त डैशबोर्ड',
         en: 'Owner Finance',
         icon: BarChart3,
-        roles: MANAGERS,
+        roles: ['owner'],
         sections: [
             { section: 'overview', hi: 'आय व खर्च ग्राफ़', en: 'Financial Overview' },
             { section: 'dues', hi: 'गाँव अनुसार बकाया', en: 'Dues by Village' },
@@ -164,13 +176,13 @@ const STAFF_NAV: NavItem[] = [
         ],
     },
     { href: '/gps', hi: 'GPS खेत नाप', en: 'GPS Walk-the-Field', icon: Compass },
-    { href: '/tools', hi: 'छोटे औज़ार लोन', en: 'Small Tools', icon: Wrench, roles: BACK_OFFICE },
+    { href: '/tools', hi: 'छोटे औज़ार लोन', en: 'Small Tools', icon: Wrench, roles: MANAGERS },
     {
         href: '/maintenance',
         hi: 'मरम्मत व स्पेयर पार्ट्स',
         en: 'Maintenance & Parts',
         icon: Wrench,
-        roles: BACK_OFFICE,
+        roles: MANAGERS,
         sections: [
             { section: 'tickets', hi: 'खराबी व मरम्मत', en: 'Breakdowns & Service' },
             { section: 'parts', hi: 'स्पेयर पार्ट्स स्टॉक', en: 'Spare Parts Stock' },
@@ -217,7 +229,7 @@ export function AgriShell({
     };
 
     const brand = lang === 'hi' ? 'धरती कृषि किराया' : 'Dharti Agri Rentals';
-    const isSimpleMode = user?.role === 'farmer' || user?.role === 'operator';
+    const isSimpleMode = user?.role === 'farmer' || user?.role === 'operator' || user?.role === 'mechanic';
 
     const toastAlert = toast ? (
         <Alert
@@ -230,16 +242,36 @@ export function AgriShell({
     ) : null;
 
     if (isSimpleMode) {
-        const simpleNav = [
-            { href: '/home', hi: 'होम', en: 'Home', icon: Home },
-            {
-                href: user?.role === 'operator' ? '/jobs' : '/bookings',
-                hi: 'इतिहास',
-                en: 'History',
-                icon: History,
-            },
-            { href: '/farmers', hi: 'मदद', en: 'Help', icon: HelpCircle },
-        ];
+        const simpleNav: SimpleNavItem[] =
+            user?.role === 'mechanic'
+                ? [
+                      {
+                          href: '/maintenance?section=tickets',
+                          hi: 'मरम्मत',
+                          en: 'Repairs',
+                          icon: Wrench,
+                          isActive: path === '/maintenance' && activeSection !== 'parts',
+                      },
+                      {
+                          href: '/maintenance?section=parts',
+                          hi: 'पार्ट्स',
+                          en: 'Parts',
+                          icon: Package,
+                          isActive: path === '/maintenance' && activeSection === 'parts',
+                      },
+                      { href: '/tools', hi: 'औज़ार', en: 'Tools', icon: Hammer, isActive: path === '/tools' },
+                  ]
+                : [
+                      { href: '/home', hi: 'होम', en: 'Home', icon: Home, isActive: path === '/home' },
+                      {
+                          href: user?.role === 'operator' ? '/jobs' : '/bookings',
+                          hi: 'इतिहास',
+                          en: 'History',
+                          icon: History,
+                          isActive: path.startsWith(user?.role === 'operator' ? '/jobs' : '/bookings'),
+                      },
+                      { href: '/farmers', hi: 'मदद', en: 'Help', icon: HelpCircle, isActive: path === '/farmers' },
+                  ];
 
         return (
             <div
@@ -308,7 +340,7 @@ export function AgriShell({
                     <div className="mx-auto grid max-w-3xl grid-cols-3">
                         {simpleNav.map((item) => {
                             const Icon = item.icon;
-                            const active = path === item.href || path.startsWith(`${item.href}/`);
+                            const active = item.isActive;
                             return (
                                 <Link
                                     key={item.href}

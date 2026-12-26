@@ -161,7 +161,7 @@ pub async fn start(
     )
     .await?;
 
-    let _ = inertia::flash("toast", format!("काम शुरू हुआ ({})", booking.booking_code));
+    let _ = inertia::flash("toast", format!("Job started ({})", booking.booking_code));
     Ok(redirect!(index))
 }
 
@@ -219,9 +219,9 @@ pub async fn log_fuel(
     let _ = inertia::flash(
         "toast",
         if anomaly_flagged {
-            format!("डीज़ल दर्ज ({:.1} L) — असामान्य खपत चिह्नित!", input.litres)
+            format!("Diesel logged ({:.1} L) — unusual consumption flagged!", input.litres)
         } else {
-            format!("डीज़ल दर्ज ({:.1} L)", input.litres)
+            format!("Diesel logged ({:.1} L)", input.litres)
         },
     );
     Ok(redirect!(index))
@@ -331,6 +331,9 @@ pub async fn complete(
     )
     .await?;
 
-    let _ = inertia::flash("toast", format!("काम पूरा हुआ — बिल {} तैयार (0% GST)", bill.bill_number));
+    let _ = inertia::flash(
+        "toast",
+        format!("Job completed — bill {} generated (0% GST)", bill.bill_number),
+    );
     Ok(redirect!(index))
 }

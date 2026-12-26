@@ -1,8 +1,6 @@
 use std::sync::atomic::{AtomicI64, Ordering};
 
 use laravel::inertia::{self, Page, props};
-
-static TELEGRAM_OFFSET: AtomicI64 = AtomicI64::new(0);
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str;
@@ -11,6 +9,8 @@ use serde_json::json;
 use crate::actions::dharti;
 use crate::ai::speech::{GeminiSpeechProvider, active_speech_provider};
 use crate::models::{Booking, Farmer, Field, IntakeItem, RentalService, User, UserRole, VoiceSession};
+
+static TELEGRAM_OFFSET: AtomicI64 = AtomicI64::new(0);
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -177,7 +177,7 @@ pub async fn turn(
         .await?;
     }
 
-    let (reply_hi, reply_en, booked_code) = process_voice_turn(&user, &mut sess, &text).await?;
+    let (reply_hi, reply_en, booked_code) = process_voice_turn(Some(user.id), &mut sess, &text).await?;
 
     Ok(Json(json!({
         "ok": true,
@@ -241,7 +241,7 @@ pub async fn simulate_missed_call(
     )
     .await?;
 
-    let _ = inertia::flash("toast", format!("मिस्ड कॉल कॉलबैक इनबॉक्स में जुड़ा ({phone})"));
+    let _ = inertia::flash("toast", format!("Missed-call callback added to inbox ({phone})"));
     Ok(redirect!(index))
 }
 
@@ -300,7 +300,7 @@ pub async fn simulate_telegram_contact(
 
     let _ = inertia::flash(
         "toast",
-        format!("टेलीग्राम चैट {} किसान {} से जुड़ा", input.chat_id, farmer.name),
+        format!("Telegram chat {} linked to farmer {}", input.chat_id, farmer.name),
     );
     Ok(redirect!(index))
 }
@@ -336,7 +336,7 @@ pub async fn simulate_telegram_message(
         }
     };
 
-    let (reply_hi, _reply_en, booked_code) = process_voice_turn(&user, &mut sess, &input.text).await?;
+    let (reply_hi, _reply_en, booked_code) = process_voice_turn(Some(user.id), &mut sess, &input.text).await?;
 
     let summary = if let Some(ref code) = booked_code {
         format!("Telegram booked {code}: {}", input.text)
@@ -357,7 +357,7 @@ pub async fn simulate_telegram_message(
     })
     .await?;
 
-    let _ = inertia::flash("toast", format!("Telegram जवाब: {reply_hi}"));
+    let _ = inertia::flash("toast", format!("Telegram bot replied: {reply_hi}"));
     Ok(redirect!(index))
 }
 
@@ -392,61 +392,77 @@ pub async fn resolve_intake(
     )
     .await?;
 
-    let _ = inertia::flash("toast", format!("इनबॉक्स आइटम अपडेट हुआ ({})", input.status));
+    let _ = inertia::flash("toast", format!("Inbox item updated ({})", input.status));
     Ok(redirect!(index))
 }
 
-/// Live Telegram Bot (`t.me/destr1bot`) long-polling handler:
-/// - `/start`: replies in Hindi with a native `request_contact: true` Share-Contact button
-/// - `message.contact`: links `telegram_chat_id` to the matching `Farmer` by phone
-/// - `message.text`: runs through the exact same 5-blank `process_voice_turn` assistant and replies via `sendMessage`
+/// Manual "Poll Telegram Now" button; delegates to the reusable `poll_telegram_updates`.
 pub async fn poll_telegram_once(Authenticated(user): Authenticated<User>) -> laravel::Result<Redirect> {
     if !user.role.is_staff() {
         return Err(laravel::abort(403));
     }
-
-    let Ok(token) = std::env::var("TELEGRAM_BOT_TOKEN") else {
+    if telegram_token().is_none() {
         let _ = inertia::flash(
             "toast",
             "TELEGRAM_BOT_TOKEN is not set in .env yet. Use the Telegram simulator below or add a bot token.",
         );
         return Ok(redirect!(index));
-    };
-    let token = token.trim().to_string();
-    if token.is_empty() {
-        let _ = inertia::flash("toast", "TELEGRAM_BOT_TOKEN is empty in .env.");
-        return Ok(redirect!(index));
     }
 
-    let Ok(client) = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(12))
-        .build()
-    else {
-        let _ = inertia::flash("toast", "Could not initialize HTTP client for Telegram polling.");
-        return Ok(redirect!(index));
+    let toast = match poll_telegram_updates(Some(user.id)).await {
+        Ok(processed) => format!("Processed {processed} new message(s) from t.me/destr1bot."),
+        Err(_) => "Telegram API unreachable right now; try again shortly.".to_string(),
+    };
+    let _ = inertia::flash("toast", toast);
+    Ok(redirect!(index))
+}
+
+fn telegram_token() -> Option<String> {
+    std::env::var("TELEGRAM_BOT_TOKEN")
+        .ok()
+        .map(|token| token.trim().to_string())
+        .filter(|token| !token.is_empty())
+}
+
+/// Live Telegram Bot (`t.me/destr1bot`) long-polling:
+/// - `/start`: replies in Hindi with a native `request_contact: true` Share-Contact button
+/// - `message.contact`: links `telegram_chat_id` to the matching `Farmer` by phone
+/// - `message.text`: runs through the same 5-blank `process_voice_turn` assistant and replies via `sendMessage`
+///
+/// `TELEGRAM_OFFSET` is advanced atomically before each update is handled, so an update is never processed twice.
+pub async fn poll_telegram_updates(actor_user_id: Option<u64>) -> laravel::Result<usize> {
+    let Some(token) = telegram_token() else {
+        return Ok(0);
     };
 
-    let offset = TELEGRAM_OFFSET.load(Ordering::Relaxed);
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(12))
+        .build()
+        .map_err(|e| laravel::Error::msg(format!("Telegram HTTP client: {e}")))?;
+
+    let offset = TELEGRAM_OFFSET.load(Ordering::SeqCst);
     let url = format!("https://api.telegram.org/bot{token}/getUpdates?limit=10&timeout=1&offset={offset}");
-    let updates = match client.get(&url).send().await {
-        Ok(resp) => resp
-            .json::<serde_json::Value>()
-            .await
-            .ok()
-            .and_then(|d| d["result"].as_array().cloned())
-            .unwrap_or_default(),
-        Err(_) => {
-            let _ = inertia::flash("toast", "Telegram API unreachable right now; try again shortly.");
-            return Ok(redirect!(index));
-        }
-    };
+    let updates = client
+        .get(&url)
+        .send()
+        .await
+        .map_err(|e| laravel::Error::msg(format!("Telegram getUpdates: {e}")))?
+        .json::<serde_json::Value>()
+        .await
+        .ok()
+        .and_then(|d| d["result"].as_array().cloned())
+        .unwrap_or_default();
 
     let send_url = format!("https://api.telegram.org/bot{token}/sendMessage");
     let mut processed = 0usize;
 
     for upd in updates {
         if let Some(uid) = upd["update_id"].as_i64() {
-            TELEGRAM_OFFSET.store(uid + 1, Ordering::Relaxed);
+            // fetch_max keeps the offset monotonic even if two polls overlap.
+            let previous = TELEGRAM_OFFSET.fetch_max(uid + 1, Ordering::SeqCst);
+            if previous > uid {
+                continue;
+            }
         }
         let msg = &upd["message"];
         let Some(chat_id) = msg["chat"]["id"].as_i64() else {
@@ -472,7 +488,7 @@ pub async fn poll_telegram_once(Authenticated(user): Authenticated<User>) -> lar
                     telegram_chat_id: Some(chat_id),
                     summary: &format!("Telegram linked to {} ({phone})", farmer.name),
                     status: "callback_done",
-                    handled_by_user_id: Some(user.id),
+                    handled_by_user_id: actor_user_id,
                 })
                 .await?;
                 format!(
@@ -491,82 +507,84 @@ pub async fn poll_telegram_once(Authenticated(user): Authenticated<User>) -> lar
             continue;
         }
 
-        if let Some(text) = msg["text"].as_str() {
-            if text.trim().starts_with("/start") {
-                let welcome = "नमस्ते! धरती कृषि किराया (इंदौर) में आपका स्वागत है। अपना किसान खाता जोड़ने के लिए नीचे 'अपना नंबर साझा करें' बटन दबाएँ, या सीधे मशीन बुकिंग का संदेश भेजें।";
-                let _ = client
-                    .post(&send_url)
-                    .json(&json!({
-                        "chat_id": chat_id,
-                        "text": welcome,
-                        "reply_markup": {
-                            "keyboard": [[{ "text": "अपना नंबर साझा करें (Share Contact)", "request_contact": true }]],
-                            "resize_keyboard": true,
-                            "one_time_keyboard": true
-                        }
-                    }))
-                    .send()
-                    .await;
-                processed += 1;
-                continue;
-            }
+        let Some(text) = msg["text"].as_str() else {
+            continue;
+        };
 
-            let farmer =
-                Farmer::first_where(Farmer::telegram_chat_id.eq(Some(chat_id)) & Farmer::deleted_at.is_null()).await?;
-
-            let mut sess = match VoiceSession::query()
-                .filter(VoiceSession::external_chat_id.eq(Some(chat_id)) & VoiceSession::status.eq("active"))
-                .order_by(VoiceSession::created_at.desc())
-                .first()
-                .await?
-            {
-                Some(existing) => existing,
-                None => {
-                    create!(VoiceSession {
-                        ulid: str::ulid(),
-                        user_id: Some(user.id),
-                        farmer_id: farmer.as_ref().map(|f| f.id),
-                        channel: "telegram",
-                        external_chat_id: Some(chat_id),
-                        transcript_json: json!([]),
-                    })
-                    .await?
-                }
-            };
-
-            let (reply_hi, _reply_en, booked_code) = process_voice_turn(&user, &mut sess, text).await?;
+        if text.trim().starts_with("/start") {
+            let welcome = "नमस्ते! धरती कृषि किराया (इंदौर) में आपका स्वागत है। अपना किसान खाता जोड़ने के लिए नीचे 'अपना नंबर साझा करें' बटन दबाएँ, या सीधे मशीन बुकिंग का संदेश भेजें।";
             let _ = client
                 .post(&send_url)
-                .json(&json!({ "chat_id": chat_id, "text": reply_hi }))
+                .json(&json!({
+                    "chat_id": chat_id,
+                    "text": welcome,
+                    "reply_markup": {
+                        "keyboard": [[{ "text": "अपना नंबर साझा करें (Share Contact)", "request_contact": true }]],
+                        "resize_keyboard": true,
+                        "one_time_keyboard": true
+                    }
+                }))
                 .send()
                 .await;
-
-            create!(IntakeItem {
-                ulid: str::ulid(),
-                channel: "telegram",
-                farmer_id: farmer.as_ref().map(|f| f.id),
-                phone: farmer.as_ref().map(|f| f.phone.as_str()),
-                sender_name: Some(sender_name),
-                telegram_chat_id: Some(chat_id),
-                summary: &if let Some(ref code) = booked_code {
-                    format!("Telegram booked {code}: {text}")
-                } else {
-                    format!("Telegram ({sender_name}): {text}")
-                },
-                transcript: Some(&format!("Farmer: {text}\nBot: {reply_hi}")),
-                status: if booked_code.is_some() { "booked" } else { "open" },
-            })
-            .await?;
             processed += 1;
+            continue;
         }
+
+        let farmer =
+            Farmer::first_where(Farmer::telegram_chat_id.eq(Some(chat_id)) & Farmer::deleted_at.is_null()).await?;
+        let actor_id = actor_user_id.or_else(|| farmer.as_ref().and_then(|f| f.user_id));
+
+        let mut sess = match VoiceSession::query()
+            .filter(VoiceSession::external_chat_id.eq(Some(chat_id)) & VoiceSession::status.eq("active"))
+            .order_by(VoiceSession::created_at.desc())
+            .first()
+            .await?
+        {
+            Some(existing) => existing,
+            None => {
+                create!(VoiceSession {
+                    ulid: str::ulid(),
+                    user_id: actor_id,
+                    farmer_id: farmer.as_ref().map(|f| f.id),
+                    channel: "telegram",
+                    external_chat_id: Some(chat_id),
+                    transcript_json: json!([]),
+                })
+                .await?
+            }
+        };
+
+        let (reply_hi, _reply_en, booked_code) = process_voice_turn(actor_id, &mut sess, text).await?;
+        let _ = client
+            .post(&send_url)
+            .json(&json!({ "chat_id": chat_id, "text": reply_hi }))
+            .send()
+            .await;
+
+        create!(IntakeItem {
+            ulid: str::ulid(),
+            channel: "telegram",
+            farmer_id: farmer.as_ref().map(|f| f.id),
+            phone: farmer.as_ref().map(|f| f.phone.as_str()),
+            sender_name: Some(sender_name),
+            telegram_chat_id: Some(chat_id),
+            summary: &if let Some(ref code) = booked_code {
+                format!("Telegram booked {code}: {text}")
+            } else {
+                format!("Telegram ({sender_name}): {text}")
+            },
+            transcript: Some(&format!("Farmer: {text}\nBot: {reply_hi}")),
+            status: if booked_code.is_some() { "booked" } else { "open" },
+        })
+        .await?;
+        processed += 1;
     }
 
-    let _ = inertia::flash("toast", format!("t.me/destr1bot से {processed} नया संदेश प्रोसेस हुआ।"));
-    Ok(redirect!(index))
+    Ok(processed)
 }
 
 async fn process_voice_turn(
-    user: &User,
+    actor_id: Option<u64>,
     sess: &mut VoiceSession,
     text: &str,
 ) -> laravel::Result<(String, String, Option<String>)> {
@@ -691,7 +709,7 @@ async fn process_voice_turn(
                 farmer_id,
                 field_id: sess.field_id,
                 service_id: service.id,
-                requested_by_user_id: Some(user.id),
+                requested_by_user_id: actor_id,
                 crop: sess.crop.as_deref(),
                 preferred_date,
                 status: "asked",
@@ -719,7 +737,7 @@ async fn process_voice_turn(
             .await?;
 
             dharti::record_audit(
-                Some(user.id),
+                actor_id,
                 "user",
                 "voice.booking_confirmed",
                 "booking",

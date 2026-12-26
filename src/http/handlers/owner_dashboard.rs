@@ -53,10 +53,11 @@ pub async fn index(
     Authenticated(user): Authenticated<User>,
     Query(query): Query<DashboardQuery>,
 ) -> laravel::Result<Page> {
-    if !user.role.can_schedule() {
+    if !user.role.can_override_queue() {
         return Err(laravel::abort(403));
     }
     dharti::ensure_seed_data().await?;
+    dharti::ensure_finance_seed(user.id).await?;
 
     let period = match query.period.as_deref() {
         Some("today") => "today",
@@ -137,7 +138,7 @@ pub async fn store_entry(
     )
     .await?;
 
-    let _ = inertia::flash("toast", format!("वित्तीय प्रविष्टि सहेजी गई ({})", entry.title));
+    let _ = inertia::flash("toast", format!("Financial entry saved ({})", entry.title));
     Ok(redirect!(index))
 }
 
@@ -145,7 +146,7 @@ pub async fn export_csv(
     Authenticated(user): Authenticated<User>,
     Query(query): Query<DashboardQuery>,
 ) -> laravel::Result<Response> {
-    if !user.role.can_schedule() {
+    if !user.role.can_override_queue() {
         return Err(laravel::abort(403));
     }
     let period = query.period.as_deref().unwrap_or("season");

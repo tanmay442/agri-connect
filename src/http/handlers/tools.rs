@@ -75,7 +75,7 @@ pub async fn checkout(
         .await?
         .is_some()
     {
-        let _ = inertia::flash("toast", "यह औज़ार पहले से किसी किसान के पास है।");
+        let _ = inertia::flash("toast", "This tool is already loaned out to a farmer.");
         return Ok(redirect!(index));
     }
 
@@ -120,7 +120,7 @@ pub async fn checkout(
 
     let _ = inertia::flash(
         "toast",
-        format!("{} जारी किया गया ({} · ₹1,000 जमा)", tool.code, farmer.name),
+        format!("{} issued to {} (₹1,000 deposit collected)", tool.code, farmer.name),
     );
     Ok(redirect!(index))
 }
@@ -182,7 +182,7 @@ pub async fn checkin(
 
     let _ = inertia::flash(
         "toast",
-        format!("औज़ार वापस जमा — जमानत वापसी ₹{:.0}", refund_paise as f64 / 100.0),
+        format!("Tool returned — deposit refund ₹{:.0}", refund_paise as f64 / 100.0),
     );
     Ok(redirect!(index))
 }

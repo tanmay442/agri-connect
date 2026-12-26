@@ -124,7 +124,7 @@ pub async fn send_bill(
     )
     .await?;
 
-    let _ = inertia::flash("toast", format!("बिल {} भेजा गया", bill.bill_number));
+    let _ = inertia::flash("toast", format!("Bill {} sent", bill.bill_number));
     Ok(redirect!(index))
 }
 
@@ -204,7 +204,7 @@ pub async fn record_payment(
     )
     .await?;
 
-    let _ = inertia::flash("toast", format!("भुगतान दर्ज हुआ ({})", bill.bill_number));
+    let _ = inertia::flash("toast", format!("Payment recorded ({})", bill.bill_number));
     Ok(redirect!(index))
 }
 
@@ -282,6 +282,6 @@ pub async fn add_adjustment(
     )
     .await?;
 
-    let _ = inertia::flash("toast", format!("बिल {} में सुधार लाइन जोड़ी गई", bill.bill_number));
+    let _ = inertia::flash("toast", format!("Correction line added to bill {}", bill.bill_number));
     Ok(redirect!(index))
 }

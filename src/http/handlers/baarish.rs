@@ -187,7 +187,7 @@ pub async fn propose(
 
     let _ = inertia::flash(
         "toast",
-        format!("बारिश री-प्लान तैयार ({count} कार्य) — स्वीकृति की प्रतीक्षा"),
+        format!("Rain re-plan ready ({count} jobs) — awaiting approval"),
     );
     Ok(redirect!(index))
 }
@@ -295,7 +295,7 @@ pub async fn approve(
     )
     .await?;
 
-    let _ = inertia::flash("toast", "बारिश री-प्लान स्वीकृत हुआ — शेड्यूल अपडेट हो गया");
+    let _ = inertia::flash("toast", "Rain re-plan approved — schedule updated");
     Ok(redirect!(index))
 }
 
@@ -330,6 +330,6 @@ pub async fn reject(
     )
     .await?;
 
-    let _ = inertia::flash("toast", "प्रस्तावित री-प्लान रद्द किया गया");
+    let _ = inertia::flash("toast", "Proposed re-plan discarded");
     Ok(redirect!(index))
 }

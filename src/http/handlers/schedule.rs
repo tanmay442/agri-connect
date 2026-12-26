@@ -254,7 +254,10 @@ pub async fn request_jump(
     )
     .await?;
 
-    let _ = inertia::flash("toast", format!("प्राथमिकता अनुरोध भेजा गया ({})", booking.booking_code));
+    let _ = inertia::flash(
+        "toast",
+        format!("Priority jump request sent ({})", booking.booking_code),
+    );
     Ok(redirect!(index))
 }
 
@@ -322,6 +325,6 @@ pub async fn decide_jump(
         .await?;
     }
 
-    let _ = inertia::flash("toast", format!("अनुरोध पर निर्णय दर्ज ({})", input.decision));
+    let _ = inertia::flash("toast", format!("Jump request decision recorded ({})", input.decision));
     Ok(redirect!(index))
 }

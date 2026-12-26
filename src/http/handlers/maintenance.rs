@@ -139,7 +139,7 @@ pub async fn report_breakdown(
 
     let _ = inertia::flash(
         "toast",
-        format!("{} मिस्त्री को रिपोर्ट हुई ({} प्रभावित)", machine.code, affected),
+        format!("{} reported to mechanic ({} bookings affected)", machine.code, affected),
     );
     Ok(redirect!(index))
 }
@@ -191,7 +191,7 @@ pub async fn mark_repaired(
     )
     .await?;
 
-    let _ = inertia::flash("toast", "मशीन ठीक हो गई — अब बुकिंग के लिए उपलब्ध है");
+    let _ = inertia::flash("toast", "Machine repaired — available for booking again");
     Ok(redirect!(index))
 }
 
@@ -245,7 +245,7 @@ pub async fn store_part(
     )
     .await?;
 
-    let _ = inertia::flash("toast", format!("स्पेयर पार्ट {} अपडेट हुआ", input.name));
+    let _ = inertia::flash("toast", format!("Spare part {} updated", input.name));
     Ok(redirect!(index))
 }
 

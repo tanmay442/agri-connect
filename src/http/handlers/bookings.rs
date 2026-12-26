@@ -175,8 +175,8 @@ pub async fn store(
     let _ = inertia::flash(
         "toast",
         format!(
-            "बुकिंग दर्ज हुई ({}) — {} के लिए {} ({} अंक)",
-            booking.booking_code, farmer.name, service.name_hi, booking.priority_score
+            "Booking {} created for {} — {} ({} priority pts)",
+            booking.booking_code, farmer.name, service.name_en, booking.priority_score
         ),
     );
 

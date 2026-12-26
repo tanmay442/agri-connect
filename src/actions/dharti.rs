@@ -10,8 +10,8 @@ use serde_json::{Value, json};
 
 use crate::events::AuditRecorded;
 use crate::models::{
-    Assignment, Booking, DEFAULT_BIGHA_SQ_FT, Farmer, FarmerGroup, Field, Operator, RentalService, User, Village,
-    area_to_sq_m, compute_priority_score,
+    Assignment, Booking, DEFAULT_BIGHA_SQ_FT, Farmer, FarmerGroup, Field, FinancialEntry, FuelLog, Machine, Operator,
+    RentalService, User, Village, area_to_sq_m, compute_priority_score,
 };
 
 #[allow(clippy::too_many_arguments)]
@@ -275,6 +275,75 @@ pub async fn ensure_seed_data() -> laravel::Result<()> {
             group_discount_applied: gapp,
         })
         .await?;
+    }
+
+    Ok(())
+}
+
+/// Seeds a few machine-linked Indore costs (diesel fills, a tractor EMI, a SMAM subsidy claim) so the
+/// owner's per-machine chart isn't empty on a fresh install. Only runs while both ledgers are empty.
+pub async fn ensure_finance_seed(recorded_by_user_id: u64) -> laravel::Result<()> {
+    if FuelLog::query().count().await? > 0 || FinancialEntry::query().count().await? > 0 {
+        return Ok(());
+    }
+
+    let machine_id = async |code: &str| -> laravel::Result<Option<u64>> {
+        Ok(
+            Machine::first_where(Machine::code.eq(code) & Machine::deleted_at.is_null())
+                .await?
+                .map(|m| m.id),
+        )
+    };
+
+    // Diesel at ₹90/L in Indore.
+    for (code, litres, hour_meter) in [("TR-01", 42.0, 138.0), ("SR-01", 28.0, 80.0), ("CH-01", 60.0, 210.0)] {
+        if let Some(machine_id) = machine_id(code).await? {
+            create!(FuelLog {
+                ulid: str::ulid(),
+                machine_id,
+                logged_by_user_id: Some(recorded_by_user_id),
+                litres,
+                cost_paise: (litres * 9_000.0) as i64,
+                hour_meter: Some(hour_meter),
+            })
+            .await?;
+        }
+    }
+
+    let today = laravel::now().date();
+    let entries = [
+        (
+            "TR-02",
+            "tractor_emi",
+            "Monthly EMI — Mahindra Arjun 605 (TR-02)",
+            1_850_000i64,
+            None,
+            "recorded",
+        ),
+        (
+            "CH-01",
+            "subsidy_claim",
+            "SMAM 40% subsidy claim — Kartar 4000 Combine (CH-01)",
+            80_000_000,
+            Some(40),
+            "pending",
+        ),
+    ];
+    for (code, entry_type, title, amount_paise, subsidy_percent, claim_status) in entries {
+        if let Some(machine_id) = machine_id(code).await? {
+            create!(FinancialEntry {
+                ulid: str::ulid(),
+                entry_type,
+                machine_id: Some(machine_id),
+                title,
+                amount_paise,
+                subsidy_percent,
+                claim_status,
+                entry_date: today,
+                recorded_by_user_id,
+            })
+            .await?;
+        }
     }
 
     Ok(())

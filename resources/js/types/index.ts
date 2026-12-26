@@ -59,6 +59,7 @@ export interface Farmer {
     custom_village_name: string | null;
     group_id: number | null;
     group_approved: boolean;
+    dues_paise: number;
     preferred_lang: string;
     notes: string | null;
     village?: Village | null;

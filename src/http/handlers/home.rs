@@ -3,7 +3,9 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::actions::dharti;
-use crate::models::{Assignment, AuditLog, Booking, Farmer, Machine, RentalService, User, Village};
+use crate::models::{
+    Assignment, AuditLog, Booking, Farmer, Machine, MaintenanceTicket, RentalService, SparePart, User, Village,
+};
 
 pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
     dharti::ensure_seed_data().await?;
@@ -56,6 +58,17 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<P
         .count()
         .await?;
 
+    let open_tickets = MaintenanceTicket::query()
+        .filter(MaintenanceTicket::status.eq("open"))
+        .count()
+        .await?;
+    let low_stock_parts = SparePart::query()
+        .get()
+        .await?
+        .iter()
+        .filter(|part| part.quantity_on_hand <= part.reorder_level)
+        .count();
+
     let recent_audit = AuditLog::query()
         .order_by(AuditLog::created_at.desc())
         .limit(10)
@@ -76,6 +89,8 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<P
                 "farmers_count": farmers_count,
                 "waiting_count": waiting_bookings.len(),
                 "unverified_villages": unverified_villages,
+                "open_tickets": open_tickets,
+                "low_stock_parts": low_stock_parts,
             }),
         },
     ))
