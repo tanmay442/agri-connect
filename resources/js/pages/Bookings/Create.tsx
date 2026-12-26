@@ -219,7 +219,7 @@ export default function BookingsCreate({ services, farmers, recent_bookings }: P
                                             )}
                                         >
                                             <div className="flex items-start justify-between">
-                                                <ServiceLineArt slug={svc.slug} className="size-14 text-foreground" />
+                                                <ServiceLineArt slug={svc.slug} className="h-20 w-28 shrink-0" />
                                                 <Button
                                                     type="button"
                                                     variant="ghost"

@@ -1,4 +1,7 @@
+pub mod voice_agent;
+
 use laravel::ai;
+pub use voice_agent::{DhartiVoiceAgent, VoiceToolEvent};
 
 #[ai::agent(
     instructions = "You are Dharti Agri Rentals' bilingual Hindi/English assistant for farmers and managers near Indore. Answer simply, clearly, and respectfully.",

@@ -1,5 +1,6 @@
 use std::sync::atomic::{AtomicI64, Ordering};
 
+use laravel::ai::Agent;
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
@@ -7,6 +8,7 @@ use laravel::str;
 use serde_json::json;
 
 use crate::actions::dharti;
+use crate::ai::agents::voice_agent::{DhartiVoiceAgent, clean_spoken_reply};
 use crate::ai::speech::{GeminiSpeechProvider, active_speech_provider};
 use crate::models::{Booking, Farmer, Field, IntakeItem, RentalService, User, UserRole, VoiceSession};
 
@@ -17,6 +19,7 @@ static TELEGRAM_OFFSET: AtomicI64 = AtomicI64::new(0);
 pub struct VoiceTurnInput {
     pub session_id: Option<u64>,
     pub farmer_id: Option<u64>,
+    pub lang: Option<String>,
     pub text: Option<String>,
     pub audio_base64: Option<String>,
     pub audio_mime: Option<String>,
@@ -170,22 +173,131 @@ pub async fn turn(
             .await?
         }
     };
-    if sess.farmer_id.is_none() && default_farmer_id.is_some() {
+    if user.role != UserRole::Farmer
+        && let Some(fid) = input.farmer_id
+        && sess.farmer_id != Some(fid)
+    {
+        update!(sess {
+            farmer_id: Some(fid),
+            awaiting_confirm: false,
+            confirm_count: 0,
+        })
+        .await?;
+    } else if sess.farmer_id.is_none() && default_farmer_id.is_some() {
         update!(sess {
             farmer_id: default_farmer_id,
         })
         .await?;
     }
 
-    let (reply_hi, reply_en, booked_code) = process_voice_turn(Some(user.id), &mut sess, &text).await?;
+    if text.is_empty() {
+        return Ok(Json(json!({
+            "ok": true,
+            "transcript": "",
+            "reply": "I didn't catch that. Please say it again.",
+            "reply_hi": "आवाज़ साफ़ नहीं आई, कृपया फिर से बोलें।",
+            "reply_en": "I didn't catch that. Please say it again.",
+            "speech_lang": if input.lang.as_deref() == Some("hi") { "hi-IN" } else { "en-IN" },
+            "tool_events": [],
+            "booked_code": serde_json::Value::Null,
+            "confirm_count": sess.confirm_count,
+            "awaiting_confirm": sess.awaiting_confirm,
+            "session": sess,
+        }))
+        .into_response());
+    }
+
+    let preferred_lang = input.lang.as_deref().unwrap_or("en");
+    let today_iso = laravel::time::today().to_string();
+    let agent = DhartiVoiceAgent::new(
+        user.id,
+        sess.id,
+        sess.farmer_id,
+        preferred_lang,
+        today_iso,
+        &text,
+    );
+
+    let ai_result = agent
+        .clone()
+        .for_user(&user)
+        .conversation(sess.agent_conversation_id.clone())
+        .prompt(&text)
+        .max_tokens(140)
+        .temperature(0.2)
+        .await;
+
+    let (spoken, new_conv_id, tool_events, booked_code) = match ai_result {
+        Ok(resp) => {
+            let reply = clean_spoken_reply(&resp.output);
+            let final_reply = if reply.is_empty() {
+                "Done. What would you like to do next?".to_string()
+            } else {
+                reply
+            };
+            (
+                final_reply,
+                resp.conversation_id,
+                agent.take_tool_events(),
+                agent.take_booked_code(),
+            )
+        }
+        Err(err) => {
+            tracing::warn!(error = %err, "DhartiVoiceAgent turn failed");
+            let fallback = if preferred_lang == "hi" {
+                "माफ़ करें, कनेक्शन धीमा था। कृपया फिर से बोलें।"
+            } else {
+                "Sorry, the connection was slow. Please say that again."
+            };
+            (
+                fallback.to_string(),
+                sess.agent_conversation_id.clone(),
+                agent.take_tool_events(),
+                agent.take_booked_code(),
+            )
+        }
+    };
+
+    // Reload session to pick up tool mutations (draft slots, confirm_count, booking_id).
+    let mut refreshed = VoiceSession::find(sess.id).await?.unwrap_or(sess);
+    let mut history = refreshed.transcript_json.as_array().cloned().unwrap_or_default();
+    history.push(json!({ "role": "farmer", "text": text }));
+    history.push(json!({
+        "role": "assistant",
+        "text": spoken,
+        "tools": tool_events,
+        "booked_code": booked_code,
+    }));
+    if history.len() > 30 {
+        let drop_n = history.len() - 30;
+        history.drain(0..drop_n);
+    }
+
+    let conv_id_to_save = new_conv_id.or_else(|| refreshed.agent_conversation_id.clone());
+    update!(refreshed {
+        agent_conversation_id: conv_id_to_save.as_deref(),
+        transcript_json: json!(history),
+    })
+    .await?;
+
+    let speech_lang = if spoken.chars().any(|c| ('\u{0900}'..='\u{097F}').contains(&c)) || preferred_lang == "hi" {
+        "hi-IN"
+    } else {
+        "en-IN"
+    };
 
     Ok(Json(json!({
         "ok": true,
         "transcript": text,
-        "reply_hi": reply_hi,
-        "reply_en": reply_en,
+        "reply": spoken,
+        "reply_hi": spoken,
+        "reply_en": spoken,
+        "speech_lang": speech_lang,
+        "tool_events": tool_events,
         "booked_code": booked_code,
-        "session": sess,
+        "confirm_count": refreshed.confirm_count,
+        "awaiting_confirm": refreshed.awaiting_confirm,
+        "session": refreshed,
     }))
     .into_response())
 }

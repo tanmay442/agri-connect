@@ -306,6 +306,19 @@ export interface BaarishPlan {
     approved_at: string | null;
 }
 
+export interface VoiceToolEvent {
+    tool: string;
+    label: string;
+    ok: boolean;
+}
+
+export interface VoiceTranscriptEntry {
+    role: string;
+    text: string;
+    tools?: VoiceToolEvent[];
+    booked_code?: string | null;
+}
+
 export interface VoiceSession {
     id: number;
     ulid: string;
@@ -317,8 +330,10 @@ export interface VoiceSession {
     crop: string | null;
     unclear_count: number;
     awaiting_confirm: boolean;
+    confirm_count: number;
+    agent_conversation_id: string | null;
     status: string;
-    transcript_json: Array<{ role: string; text: string }>;
+    transcript_json: VoiceTranscriptEntry[];
     booking_id: number | null;
 }
 

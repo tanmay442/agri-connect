@@ -303,7 +303,7 @@ export default function Home({
                                     href="/bookings"
                                     className="rounded-xl border-2 border-sage bg-card p-4 transition-colors hover:border-teal"
                                 >
-                                    <ServiceLineArt slug={svc.slug} className="size-12 text-foreground" />
+                                    <ServiceLineArt slug={svc.slug} className="h-20 w-28" />
                                     <div className="mt-3 text-base font-bold text-foreground">
                                         {lang === 'hi' ? svc.name_hi : svc.name_en}
                                     </div>

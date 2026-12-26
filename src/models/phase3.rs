@@ -23,6 +23,9 @@ pub struct VoiceSession {
     #[default]
     pub awaiting_confirm: bool,
     #[default]
+    pub confirm_count: i32,
+    pub agent_conversation_id: Option<String>,
+    #[default]
     pub status: String,
     pub transcript_json: Value,
     pub booking_id: Option<u64>,

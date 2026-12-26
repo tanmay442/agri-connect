@@ -641,7 +641,7 @@ export default function Login({ villages }: Props) {
                                         key={rate.slug}
                                         className="flex flex-col gap-2 rounded-lg border border-sage/70 bg-white p-4"
                                     >
-                                        <ServiceLineArt slug={rate.slug} className="h-10 w-14 text-teal" />
+                                        <ServiceLineArt slug={rate.slug} className="h-16 w-24" />
                                         <span className="text-base leading-snug font-semibold text-foreground">
                                             {lang === 'hi' ? rate.nameHi : rate.nameEn}
                                         </span>
