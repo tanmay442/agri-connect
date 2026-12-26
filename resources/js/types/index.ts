@@ -305,6 +305,53 @@ export interface BaarishPlan {
     approved_at: string | null;
 }
 
+export interface VoiceSession {
+    id: number;
+    ulid: string;
+    farmer_id: number | null;
+    channel: string;
+    service_slug: string | null;
+    field_id: number | null;
+    preferred_date: string | null;
+    crop: string | null;
+    unclear_count: number;
+    awaiting_confirm: boolean;
+    status: string;
+    transcript_json: Array<{ role: string; text: string }>;
+    booking_id: number | null;
+}
+
+export interface IntakeItem {
+    id: number;
+    ulid: string;
+    channel: string;
+    farmer_id: number | null;
+    phone: string | null;
+    sender_name: string | null;
+    telegram_chat_id: number | null;
+    summary: string;
+    transcript: string | null;
+    status: string;
+    created_at: string;
+    farmer?: Farmer | null;
+}
+
+export interface FinancialEntry {
+    id: number;
+    ulid: string;
+    entry_type: string;
+    machine_id: number | null;
+    operator_id: number | null;
+    title: string;
+    amount_paise: number;
+    subsidy_percent: number | null;
+    claim_status: string;
+    entry_date: string;
+    notes: string | null;
+    machine?: Machine | null;
+    operator?: Operator | null;
+}
+
 export interface SharedProps {
     name: string;
     status: string | null;

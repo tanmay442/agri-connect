@@ -1,5 +1,6 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
+    BarChart3,
     BookOpenText,
     CalendarClock,
     CheckCircle2,
@@ -10,6 +11,7 @@ import {
     Home,
     Languages,
     LogOut,
+    Mic,
     PlusCircle,
     Tractor,
     Users,
@@ -137,6 +139,28 @@ const STAFF_NAV: NavItem[] = [
         roles: ['sarpanch', 'manager', 'owner'],
     },
     { href: '/baarish', hi: 'बारिश मोड', en: 'Baarish Mode', icon: CloudRain, roles: MANAGERS },
+    {
+        href: '/voice',
+        hi: 'आवाज़ व इनबॉक्स',
+        en: 'Voice & Intake',
+        icon: Mic,
+        sections: [
+            { section: 'assistant', hi: 'आवाज़ सहायक (माइक)', en: 'Web Mic Assistant' },
+            { section: 'inbox', hi: 'यूनिफाइड इनबॉक्स (टेलीग्राम)', en: 'Unified Inbox', roles: BACK_OFFICE },
+        ],
+    },
+    {
+        href: '/dashboard',
+        hi: 'मालिक वित्त डैशबोर्ड',
+        en: 'Owner Finance',
+        icon: BarChart3,
+        roles: MANAGERS,
+        sections: [
+            { section: 'overview', hi: 'आय व खर्च ग्राफ़', en: 'Financial Overview' },
+            { section: 'dues', hi: 'गाँव अनुसार बकाया', en: 'Dues by Village' },
+            { section: 'entries', hi: 'वेतन, EMI व 40% सब्सिडी', en: 'EMIs, Pay & Subsidies' },
+        ],
+    },
 ];
 
 function allows(roles: UserRole[] | undefined, role: UserRole | undefined): boolean {
