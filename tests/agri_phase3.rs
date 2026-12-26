@@ -1,0 +1,139 @@
+use app::actions::dharti;
+use app::ai::speech::{RuleBasedSpeechProvider, SpeechProvider};
+use app::models::{Farmer, FinancialEntry, IntakeItem, User};
+use laravel::testing::MakesHttpRequests;
+use serde_json::json;
+
+#[tokio::test]
+async fn speech_provider_extracts_hindi_slots_and_intents() {
+    let provider = RuleBasedSpeechProvider;
+    let slots = provider
+        .extract_from_text("कल सोयाबीन के लिए ट्रैक्टर चाहिए", "2026-12-26")
+        .await;
+    assert_eq!(slots.intent, "book");
+    assert_eq!(slots.service_slug.as_deref(), Some("tractor_rotavator"));
+    assert_eq!(slots.crop.as_deref(), Some("Soybean"));
+    assert_eq!(slots.date_iso.as_deref(), Some("2026-12-27"));
+
+    let dues = provider
+        .extract_from_text("मेरा बकाया खाता कितना है?", "2026-12-26")
+        .await;
+    assert_eq!(dues.intent, "check_dues");
+
+    let turn = provider.extract_from_text("मेरा नंबर कब आएगा?", "2026-12-26").await;
+    assert_eq!(turn.intent, "check_turn");
+
+    let yes = provider.extract_from_text("हाँ", "2026-12-26").await;
+    assert_eq!(yes.intent, "confirm_yes");
+}
+
+#[laravel::test]
+async fn phase3_voice_telegram_missed_call_and_owner_finance_flow() {
+    let app = app::testing::create();
+
+    app.post("/auth/demo")
+        .json(json!({ "role": "owner" }))
+        .await
+        .assert_redirect();
+
+    let (owner, farmer_id, farmer_phone) = app
+        .scope(async || {
+            dharti::ensure_seed_data().await.expect("seed data");
+            let o = User::first_where(User::email.eq("owner@dharti.local"))
+                .await
+                .expect("query owner")
+                .expect("owner exists");
+            let f = Farmer::query()
+                .filter(Farmer::deleted_at.is_null())
+                .order_by(Farmer::id.asc())
+                .first()
+                .await
+                .expect("query farmer")
+                .expect("farmer exists");
+            (o, f.id, f.phone)
+        })
+        .await;
+
+    // 1. Voice assistant: fill slots -> read back -> book ONLY after Yes
+    let turn1 = app
+        .post("/voice/turn")
+        .acting_as(&owner)
+        .json(json!({
+            "farmer_id": farmer_id,
+            "text": "कल सोयाबीन के लिए ट्रैक्टर चाहिए"
+        }))
+        .await;
+    turn1.assert_ok();
+    let j1 = turn1.json();
+    let sid = j1["session"]["id"].as_u64().expect("session id");
+    assert_eq!(j1["session"]["awaiting_confirm"], json!(true));
+    assert!(j1["booked_code"].is_null(), "must NOT book before explicit Yes");
+
+    let turn2 = app
+        .post("/voice/turn")
+        .acting_as(&owner)
+        .json(json!({
+            "session_id": sid,
+            "text": "हाँ"
+        }))
+        .await;
+    turn2.assert_ok();
+    assert!(
+        turn2.json()["booked_code"].as_str().is_some(),
+        "must create booking after explicit Yes"
+    );
+
+    // 2. Simulate Telegram Share-Contact + Missed Call
+    app.post("/intake/telegram/contact")
+        .acting_as(&owner)
+        .json(json!({
+            "chat_id": 99887766,
+            "phone": farmer_phone
+        }))
+        .await
+        .assert_redirect();
+
+    app.post("/intake/missed-call")
+        .acting_as(&owner)
+        .json(json!({
+            "phone": farmer_phone,
+            "note": "Rang twice"
+        }))
+        .await
+        .assert_redirect();
+
+    // 3. Owner financial entry (idempotent) + CSV export
+    for _ in 0..2 {
+        app.post("/dashboard/entries")
+            .acting_as(&owner)
+            .json(json!({
+                "entry_type": "subsidy_claim",
+                "title": "SMAM 40% Harvester Subsidy CH-01",
+                "amount_paise": 80_000_000,
+                "subsidy_percent": 40,
+                "claim_status": "pending",
+                "entry_date": "2026-12-26"
+            }))
+            .await
+            .assert_redirect();
+    }
+
+    let csv_res = app.get("/dashboard/export.csv?period=season").acting_as(&owner).await;
+    csv_res.assert_ok();
+
+    app.scope(async || {
+        let linked = Farmer::find_or_fail(farmer_id).await.expect("reload farmer");
+        assert_eq!(linked.telegram_chat_id, Some(99887766));
+
+        let inbox_count = IntakeItem::query().count().await.expect("count inbox");
+        assert!(inbox_count >= 2);
+
+        let entries = FinancialEntry::query()
+            .filter(FinancialEntry::title.eq("SMAM 40% Harvester Subsidy CH-01"))
+            .get()
+            .await
+            .expect("query entries");
+        assert_eq!(entries.len(), 1, "idempotent financial entry must only insert once");
+    })
+    .await;
+}
