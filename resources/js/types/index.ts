@@ -281,6 +281,10 @@ export interface BaarishPlan {
     id: number;
     ulid: string;
     trigger_type: string;
+    scope_type?: string;
+    village_id?: number | null;
+    machine_id?: number | null;
+    award_weather_bonus?: boolean;
     trigger_note: string | null;
     rain_mm: number | null;
     shift_hours: number;

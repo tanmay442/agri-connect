@@ -179,6 +179,12 @@ pub struct BaarishPlan {
     pub ulid: Ulid,
     #[default]
     pub trigger_type: String,
+    #[default]
+    pub scope_type: String,
+    pub village_id: Option<u64>,
+    pub machine_id: Option<u64>,
+    #[default]
+    pub award_weather_bonus: bool,
     pub trigger_note: Option<String>,
     pub rain_mm: Option<i32>,
     #[default]

@@ -148,7 +148,7 @@ const STAFF_NAV: NavItem[] = [
             { section: 'queue', hi: 'निष्पक्ष कतार', en: 'Fair Queue' },
             { section: 'assignments', hi: 'तय स्लॉट', en: 'Scheduled Slots' },
             { section: 'jumps', hi: 'प्राथमिकता अनुरोध', en: 'Jump Requests' },
-            { section: 'baarish', href: '/baarish', hi: 'बारिश मोड', en: 'Baarish Mode' },
+            { section: 'baarish', href: '/baarish', hi: 'देरी व समय बदलाव', en: 'Schedule Shift & Delays' },
             { section: 'rates', hi: 'सेवा दरें', en: 'Service Rates' },
             { section: 'audit', hi: 'ऑडिट लॉग', en: 'Audit Log' },
         ],

@@ -359,10 +359,10 @@ export default function HelpIndex({ summary, hub_phone, telegram_handle }: Props
                 },
                 {
                     href: '/baarish',
-                    titleEn: 'Baarish Mode (Rain Replan)',
-                    titleHi: 'बारिश मोड',
-                    descEn: 'Generate deterministic rain shift plan; nothing changes until approved.',
-                    descHi: 'बारिश री-प्लान बनाएँ; स्वीकृति के बाद ही बदलाव लागू होता है।',
+                    titleEn: 'Schedule Shift & Delays',
+                    titleHi: 'देरी व समय बदलाव',
+                    descEn: 'Preview shifting tasks by hours or days for a village, machine, or hub; nothing changes until approved.',
+                    descHi: 'किसी गाँव, मशीन या सभी कार्यों को कुछ घंटे/दिन आगे बढ़ाएँ; स्वीकृति के बाद ही लागू होगा।',
                     icon: CloudRain,
                 },
                 {
