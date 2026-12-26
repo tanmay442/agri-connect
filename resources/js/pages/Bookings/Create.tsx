@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { DatePicker } from '@/components/DatePicker';
 import { EmptyState } from '@/components/EmptyState';
 import { ServiceLineArt } from '@/components/ServiceLineArt';
-import { StatusMark, statusTone } from '@/components/StatusMark';
+import { StatusMark, statusLabel, statusTone } from '@/components/StatusMark';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -42,7 +42,7 @@ function todayIso(): string {
 export default function BookingsCreate({ services, farmers, recent_bookings }: Props) {
     const { props } = usePage<SharedProps>();
     const user = props.auth.user;
-    const [lang, setLang] = useState<'hi' | 'en'>(user?.preferred_lang === 'en' ? 'en' : 'hi');
+    const [lang, setLang] = useState<'hi' | 'en'>('en');
 
     const canGroupBook = user?.role === 'sarpanch' || user?.role === 'manager' || user?.role === 'owner';
     const section = useSection(canGroupBook ? (['single', 'group'] as const) : (['single'] as const), 'single');
@@ -85,6 +85,10 @@ export default function BookingsCreate({ services, farmers, recent_bookings }: P
 
     const handleSubmitSingle = (e: FormEvent) => {
         e.preventDefault();
+        if (step < 4) {
+            setStep((step + 1) as 2 | 3 | 4);
+            return;
+        }
         if (!serviceId || !farmerId) return;
         setSubmitting(true);
         router.post(
@@ -177,7 +181,7 @@ export default function BookingsCreate({ services, farmers, recent_bookings }: P
                                 type="button"
                                 onClick={() => setStep(s.n)}
                                 className={cn(
-                                    'rounded-md border px-3 py-2 text-left text-xs font-medium transition-colors',
+                                    'flex min-h-12 items-center justify-center rounded-md border px-2 py-1.5 text-center text-sm leading-tight font-medium transition-colors',
                                     step === s.n
                                         ? 'border-teal bg-mustard text-foreground font-bold'
                                         : step > s.n
@@ -227,6 +231,7 @@ export default function BookingsCreate({ services, farmers, recent_bookings }: P
                                                         );
                                                     }}
                                                     title={lang === 'hi' ? 'हिंदी में सुनें' : 'Read aloud in Hindi'}
+                                                    aria-label={lang === 'hi' ? 'हिंदी में सुनें' : 'Read aloud in Hindi'}
                                                 >
                                                     <Volume2 className="size-4 text-muted-foreground" />
                                                 </Button>
@@ -312,7 +317,7 @@ export default function BookingsCreate({ services, farmers, recent_bookings }: P
                                                                 bigha · {sqMToAcres(fld.area_sq_m).toFixed(2)} acres
                                                             </div>
                                                             {fld.lat && fld.lng && (
-                                                                <div className="mt-1 text-[11px] font-mono text-muted-foreground">
+                                                                <div className="mt-1 text-sm font-mono text-muted-foreground">
                                                                     GPS: {fld.lat.toFixed(4)}, {fld.lng.toFixed(4)}
                                                                 </div>
                                                             )}
@@ -488,8 +493,11 @@ export default function BookingsCreate({ services, farmers, recent_bookings }: P
                                 <span>{lang === 'hi' ? 'पीछे' : 'Back'}</span>
                             </Button>
 
+                            {/* Distinct keys stop React reusing the Next <button> as the submit button mid-click,
+                                which used to submit the booking before step 4 was ever shown. */}
                             {step < 4 ? (
                                 <Button
+                                    key="next"
                                     type="button"
                                     onClick={() => setStep((s) => (s < 4 ? ((s + 1) as 1 | 2 | 3 | 4) : s))}
                                     className="min-h-12 bg-mustard px-6 text-base font-bold text-foreground hover:bg-mustard/85"
@@ -499,6 +507,7 @@ export default function BookingsCreate({ services, farmers, recent_bookings }: P
                                 </Button>
                             ) : (
                                 <Button
+                                    key="submit"
                                     type="submit"
                                     disabled={submitting}
                                     className="min-h-12 bg-mustard px-7 text-base font-bold text-foreground hover:bg-mustard/85"
@@ -635,7 +644,7 @@ export default function BookingsCreate({ services, farmers, recent_bookings }: P
                                 {recent_bookings.map((b, index) => (
                                     <li key={b.id} className="flex flex-col">
                                         {index > 0 && <Separator />}
-                                        <div className="flex flex-wrap items-center justify-between gap-4 px-6 py-4 text-base">
+                                        <div className="flex flex-col gap-2 px-4 py-4 text-base sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6">
                                             <div className="flex min-w-0 flex-col gap-0.5">
                                                 <span className="font-semibold">
                                                     {b.service
@@ -650,12 +659,13 @@ export default function BookingsCreate({ services, farmers, recent_bookings }: P
                                                     {b.field ? `, ${b.field.name}` : ''}, {b.preferred_date}
                                                 </span>
                                             </div>
-                                            <div className="flex flex-col items-end gap-0.5">
+                                            <div className="flex items-center justify-between gap-3 sm:flex-col sm:items-end sm:gap-0.5">
                                                 <span className="font-semibold tabular-nums">
                                                     {formatInr(b.quoted_rate_paise)}
                                                 </span>
                                                 <StatusMark tone={statusTone(b.status)} className="text-sm">
-                                                    {b.status}, {b.priority_score} pts
+                                                    {statusLabel(b.status, lang)}, {b.priority_score}{' '}
+                                                    {lang === 'hi' ? 'अंक' : 'pts'}
                                                 </StatusMark>
                                             </div>
                                         </div>

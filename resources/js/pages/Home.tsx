@@ -2,6 +2,7 @@ import { Link, usePage } from '@inertiajs/react';
 import { CalendarClock, Check, Mic, PlusCircle, Tractor, Users, Volume2 } from 'lucide-react';
 import { useState } from 'react';
 import { ServiceLineArt } from '@/components/ServiceLineArt';
+import { statusLabel } from '@/components/StatusMark';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
@@ -59,7 +60,7 @@ export default function Home({
 }: Props) {
     const { props } = usePage<SharedProps>();
     const user = props.auth.user;
-    const [lang, setLang] = useState<'hi' | 'en'>(user?.preferred_lang === 'en' ? 'en' : 'hi');
+    const [lang, setLang] = useState<'hi' | 'en'>('en');
 
     const isFarmer = user?.role === 'farmer';
 
@@ -76,7 +77,7 @@ export default function Home({
                 }
                 subtitle={
                     my_farmer?.village
-                        ? `${my_farmer.village.name_hi ?? my_farmer.village.name} · ${my_farmer.fields?.length ?? 0} ${lang === 'hi' ? 'खेत दर्ज' : 'saved fields'}`
+                        ? `${(lang === 'hi' ? my_farmer.village.name_hi : null) ?? my_farmer.village.name} · ${my_farmer.fields?.length ?? 0} ${lang === 'hi' ? 'खेत दर्ज' : my_farmer.fields?.length === 1 ? 'saved field' : 'saved fields'}`
                         : lang === 'hi'
                           ? 'इंदौर केंद्र'
                           : 'Indore Hub'
@@ -295,13 +296,22 @@ export default function Home({
             lang={lang}
             onLangChange={setLang}
             actions={
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
+                    {/* Operators work from their job list, so that is their primary action. */}
                     <Link
-                        href="/bookings"
+                        href={user?.role === 'operator' ? '/jobs' : '/bookings'}
                         className="inline-flex min-h-12 items-center gap-2 rounded-md bg-mustard px-5 text-base font-bold text-foreground hover:bg-mustard/85"
                     >
-                        <PlusCircle className="size-5" />
-                        <span>{lang === 'hi' ? 'नई बुकिंग' : 'New Booking'}</span>
+                        {user?.role === 'operator' ? <Tractor className="size-5" /> : <PlusCircle className="size-5" />}
+                        <span>
+                            {user?.role === 'operator'
+                                ? lang === 'hi'
+                                    ? 'आज के जॉब'
+                                    : "Today's jobs"
+                                : lang === 'hi'
+                                  ? 'नई बुकिंग'
+                                  : 'New Booking'}
+                        </span>
                     </Link>
                     {user?.role !== 'sarpanch' && (
                         <Link
@@ -374,7 +384,10 @@ export default function Home({
                                         : 'Ordered by fair priority score — assign machines from Schedule'}
                                 </CardDescription>
                             </div>
-                            <Link href="/schedule" className="text-sm font-semibold text-leaf underline">
+                            <Link
+                                href="/schedule"
+                                className="inline-flex min-h-11 shrink-0 items-center text-base font-semibold text-leaf underline"
+                            >
                                 {lang === 'hi' ? 'सभी देखें' : 'View all'}
                             </Link>
                         </CardHeader>
@@ -395,20 +408,22 @@ export default function Home({
                                     {waiting_bookings.map((b) => (
                                         <div key={b.id} className="flex items-center justify-between gap-4 py-3.5">
                                             <div className="min-w-0">
-                                                <div className="flex items-center gap-2 text-base font-semibold text-foreground">
+                                                <div className="flex flex-wrap items-baseline gap-x-2 text-base font-semibold text-foreground">
                                                     <span className="truncate">{b.farmer?.name ?? 'Farmer'}</span>
-                                                    <span className="text-xs font-mono text-muted-foreground">
+                                                    <span className="font-mono text-sm whitespace-nowrap text-muted-foreground">
                                                         {b.booking_code}
                                                     </span>
                                                 </div>
                                                 <div className="text-sm text-muted-foreground">
-                                                    {b.service?.name_en ?? 'Service'} · {b.field?.name ?? 'Field'} ·{' '}
+                                                    {(lang === 'hi' ? b.service?.name_hi : b.service?.name_en) ??
+                                                        'Service'}{' '}
+                                                    · {b.field?.name ?? (lang === 'hi' ? 'खेत' : 'Field')} ·{' '}
                                                     {b.preferred_date}
                                                 </div>
                                             </div>
                                             <div className="text-right shrink-0">
                                                 <div className="text-base font-bold tabular-nums text-leaf">
-                                                    {b.priority_score} pts
+                                                    {b.priority_score} {lang === 'hi' ? 'अंक' : 'pts'}
                                                 </div>
                                                 <div className="text-sm text-muted-foreground tabular-nums">
                                                     {formatInr(b.quoted_rate_paise)}
@@ -445,7 +460,9 @@ export default function Home({
                                                     <span className="font-semibold text-foreground">
                                                         {a.machine?.code} — {a.machine?.name}
                                                     </span>
-                                                    <span className="text-sm font-medium text-leaf">{a.status}</span>
+                                                    <span className="text-sm font-medium text-leaf">
+                                                        {statusLabel(a.status, lang)}
+                                                    </span>
                                                 </div>
                                                 <div className="text-sm text-muted-foreground">
                                                     {a.operator?.name ?? 'Unassigned operator'} ·{' '}

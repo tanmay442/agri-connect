@@ -358,9 +358,6 @@ export interface SharedProps {
     auth: {
         user: User | null;
     };
-    flash?: {
-        toast?: string;
-    };
     [key: string]: unknown;
 }
 

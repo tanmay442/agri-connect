@@ -1,10 +1,10 @@
-import { router, usePage } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import { ArrowDownLeft, ArrowUpRight, Wrench } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 import { DatePicker } from '@/components/DatePicker';
 import { EmptyState } from '@/components/EmptyState';
-import { StatusMark } from '@/components/StatusMark';
+import { StatusMark, statusLabel } from '@/components/StatusMark';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -12,7 +12,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { AgriShell } from '@/layouts/AgriShell';
-import { formatInr, type Farmer, type Machine, type SharedProps } from '@/types';
+import { formatInr, type Farmer, type Machine } from '@/types';
 
 interface ToolLoanRow {
     id: number;
@@ -45,9 +45,7 @@ function tomorrowIso(): string {
 }
 
 export default function ToolsIndex({ tools, farmers, loans }: Props) {
-    const { props } = usePage<SharedProps>();
-    const user = props.auth.user;
-    const [lang, setLang] = useState<'hi' | 'en'>(user?.preferred_lang === 'en' ? 'en' : 'hi');
+    const [lang, setLang] = useState<'hi' | 'en'>('en');
 
     const availableTools = tools.filter((t) => t.status === 'available');
     const [machineId, setMachineId] = useState<string>(availableTools[0]?.id ? String(availableTools[0].id) : '');
@@ -222,7 +220,7 @@ export default function ToolsIndex({ tools, farmers, loans }: Props) {
                                             </TableCell>
                                             <TableCell>
                                                 <StatusMark tone={loan.status === 'returned' ? 'done' : 'pending'}>
-                                                    {loan.status}
+                                                    {statusLabel(loan.status, lang)}
                                                 </StatusMark>
                                             </TableCell>
                                             <TableCell className="pr-6">

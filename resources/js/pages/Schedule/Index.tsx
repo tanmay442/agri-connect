@@ -105,7 +105,7 @@ export default function ScheduleIndex({
 }: Props) {
     const { props } = usePage<SharedProps>();
     const user = props.auth.user;
-    const [lang, setLang] = useState<'hi' | 'en'>(user?.preferred_lang === 'en' ? 'en' : 'hi');
+    const [lang, setLang] = useState<'hi' | 'en'>('en');
     const section = useSection(SECTIONS, 'queue');
 
     const isOwner = user?.role === 'owner';

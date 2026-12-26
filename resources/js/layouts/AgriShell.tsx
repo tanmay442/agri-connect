@@ -195,10 +195,13 @@ export function AgriShell({
     lang: controlledLang,
     onLangChange,
 }: AgriShellProps) {
-    const { props, url } = usePage<SharedProps>();
+    const page = usePage<SharedProps>();
+    const { props, url } = page;
     const user = props.auth.user;
-    const toast = props.flash?.toast;
-    const [internalLang, setInternalLang] = useState<Lang>(user?.preferred_lang === 'en' ? 'en' : 'hi');
+    // Inertia delivers `inertia::flash` values on the page's `flash` field, not inside props.
+    const flashed = page.flash?.toast;
+    const toast = typeof flashed === 'string' ? flashed : null;
+    const [internalLang, setInternalLang] = useState<Lang>('en');
     const lang = controlledLang ?? internalLang;
     const path = url.split('?')[0];
     const activeSection = sectionFromUrl(url);
@@ -217,7 +220,10 @@ export function AgriShell({
     const isSimpleMode = user?.role === 'farmer' || user?.role === 'operator';
 
     const toastAlert = toast ? (
-        <Alert className="mb-6 border-0 bg-leaf px-4 py-3.5 text-base text-white">
+        <Alert
+            role="status"
+            className="sticky top-20 z-20 mb-6 border-0 bg-leaf px-4 py-3.5 text-base text-white shadow-lg"
+        >
             <CheckCircle2 />
             <AlertDescription className="text-base font-medium text-white">{toast}</AlertDescription>
         </Alert>
@@ -236,24 +242,30 @@ export function AgriShell({
         ];
 
         return (
-            <div className="flex min-h-screen flex-col bg-background text-foreground">
+            <div
+                className={cn(
+                    'flex min-h-screen flex-col bg-background text-foreground',
+                    // Farmers and operators use the app one-handed outdoors: every control is at least 48px.
+                    '[&_main_[data-slot=button]]:min-h-12 [&_main_[data-slot=input]]:min-h-12 [&_main_[data-slot=select-trigger]]:min-h-12 [&_main_[data-slot=button]]:min-w-12',
+                )}
+            >
                 <Head title={`${title} — Dharti Agri Rentals`} />
 
                 <header className="sticky top-0 z-30 bg-sidebar text-sidebar-foreground">
                     <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
-                        <Link href="/home" className="flex min-h-12 items-center gap-3">
-                            <Tractor className="size-6 text-mustard" />
-                            <div className="leading-tight">
+                        <Link href="/home" className="flex min-h-12 min-w-0 items-center gap-3">
+                            <Tractor className="size-6 shrink-0 text-mustard" />
+                            <div className="min-w-0 leading-tight">
                                 <div className="text-base font-semibold">{brand}</div>
                                 {user && (
-                                    <div className="text-sm text-sidebar-foreground/80">
+                                    <div className="truncate text-sm text-sidebar-foreground/80">
                                         {user.name}, {roleLabel(user.role, lang)}
                                     </div>
                                 )}
                             </div>
                         </Link>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex shrink-0 items-center gap-2">
                             <Button
                                 type="button"
                                 variant="ghost"
@@ -400,7 +412,7 @@ export function AgriShell({
                                                             <SidebarMenuSubItem key={section.section}>
                                                                 <SidebarMenuSubButton
                                                                     isActive={subActive}
-                                                                    className="h-10 text-[0.9375rem] data-active:bg-sidebar-primary data-active:font-semibold data-active:text-sidebar-primary-foreground"
+                                                                    className="h-10 text-base data-active:bg-sidebar-primary data-active:font-semibold data-active:text-sidebar-primary-foreground"
                                                                     render={
                                                                         <Link
                                                                             href={`${item.href}?section=${section.section}`}

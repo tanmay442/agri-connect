@@ -16,6 +16,13 @@
         'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
     --font-serif: 'Instrument Serif', ui-serif, Georgia, serif;
+
+    /* Harvest Print legibility floor: outdoor, low-end phones, so nothing renders under 16px.
+       Hierarchy below body size comes from weight and muted colour instead of smaller type. */
+    --text-xs: 1rem;
+    --text-xs--line-height: 1.4;
+    --text-sm: 1rem;
+    --text-sm--line-height: 1.5;
 }
 
 @theme inline {

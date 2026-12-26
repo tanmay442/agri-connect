@@ -1,4 +1,4 @@
-import { router, usePage } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import { CheckCircle2, Compass, LocateFixed, RotateCcw } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useMemo, useState } from 'react';
@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AgriShell } from '@/layouts/AgriShell';
-import { DEFAULT_BIGHA_SQ_FT, sqMToAcres, sqMToBigha, type Farmer, type SharedProps } from '@/types';
+import { DEFAULT_BIGHA_SQ_FT, sqMToAcres, sqMToBigha, type Farmer } from '@/types';
 
 interface Props {
     farmers: Farmer[];
@@ -41,9 +41,9 @@ const SAMPLE_INDORE_FIELD: Pt[] = [
 ];
 
 export default function GpsWalkField({ farmers }: Props) {
-    const { props } = usePage<SharedProps>();
-    const user = props.auth.user;
-    const [lang, setLang] = useState<'hi' | 'en'>(user?.preferred_lang === 'en' ? 'en' : 'hi');
+    const [lang, setLang] = useState<'hi' | 'en'>('en');
+
+    const t = (hi: string, en: string) => (lang === 'hi' ? hi : en);
 
     const [farmerId, setFarmerId] = useState<string>(farmers[0]?.id ? String(farmers[0].id) : '');
     const [fieldName, setFieldName] = useState('Walked Malwa Plot');
@@ -58,10 +58,15 @@ export default function GpsWalkField({ farmers }: Props) {
 
     const handleAddCurrentCorner = () => {
         if (!('geolocation' in navigator)) {
-            setGpsMsg('Browser geolocation is unavailable; use "Load Sample Indore Field" for indoor demo.');
+            setGpsMsg(
+                t(
+                    'इस ब्राउज़र में GPS नहीं है। डेमो के लिए नमूना खेत लोड करें।',
+                    'GPS is not available in this browser. Load the sample Indore field to try it indoors.',
+                ),
+            );
             return;
         }
-        setGpsMsg('Capturing GPS corner...');
+        setGpsMsg(t('कोना दर्ज हो रहा है...', 'Capturing corner...'));
         navigator.geolocation.getCurrentPosition(
             (pos) => {
                 const next = [
@@ -74,9 +79,15 @@ export default function GpsWalkField({ farmers }: Props) {
                 setPoints(next);
                 const nextEst = sqMToAcres(estimatePolygonSqM(next));
                 if (nextEst > 0) setConfirmedAcres(nextEst.toFixed(2));
-                setGpsMsg(`Corner #${next.length} captured.`);
+                setGpsMsg(t(`कोना ${next.length} दर्ज हुआ।`, `Corner ${next.length} captured.`));
             },
-            () => setGpsMsg('Location permission declined — you can load the sample Indore polygon for demo.'),
+            () =>
+                setGpsMsg(
+                    t(
+                        'लोकेशन की अनुमति नहीं मिली। डेमो के लिए नमूना खेत लोड करें।',
+                        'Location permission was declined. Load the sample Indore field instead.',
+                    ),
+                ),
         );
     };
 
@@ -84,7 +95,12 @@ export default function GpsWalkField({ farmers }: Props) {
         setPoints(SAMPLE_INDORE_FIELD);
         const est = sqMToAcres(estimatePolygonSqM(SAMPLE_INDORE_FIELD));
         setConfirmedAcres(est.toFixed(2));
-        setGpsMsg('Loaded 4-corner sample Sanwer field polygon (estimate only).');
+        setGpsMsg(
+            t(
+                'सांवेर का 4 कोनों वाला नमूना खेत लोड हुआ (सिर्फ अनुमान)।',
+                'Loaded a 4-corner sample field near Sanwer (estimate only).',
+            ),
+        );
     };
 
     const handleSave = (e: FormEvent) => {
@@ -101,8 +117,11 @@ export default function GpsWalkField({ farmers }: Props) {
 
     return (
         <AgriShell
-            title={lang === 'hi' ? 'GPS खेत नाप (अनुमान केवल)' : 'GPS Walk-the-Field Estimator'}
-            subtitle="Walk the field corners for a quick area estimate — farmer and operator always confirm final acres before saving"
+            title={t('GPS खेत नाप (सिर्फ अनुमान)', 'GPS Walk-the-Field Estimator')}
+            subtitle={t(
+                'खेत के कोनों पर चलकर जल्दी अनुमान लें। सेव करने से पहले किसान और ऑपरेटर असली एकड़ पक्के करते हैं।',
+                'Walk the field corners for a quick area estimate. Farmer and operator confirm the final acres before saving.',
+            )}
             lang={lang}
             onLangChange={setLang}
         >
@@ -111,11 +130,13 @@ export default function GpsWalkField({ farmers }: Props) {
                     <CardHeader>
                         <CardTitle className="flex items-center gap-2 text-lg">
                             <Compass className="size-5 text-leaf" />
-                            <span>Step 1: Walk Field Corners (Estimate Only)</span>
+                            <span>{t('कदम 1: खेत के कोनों पर चलें', 'Step 1: Walk the field corners')}</span>
                         </CardTitle>
                         <CardDescription>
-                            Are you standing in your field now? Capture at least 3 corners, or load a sample Indore
-                            field polygon.
+                            {t(
+                                'क्या आप अभी खेत में खड़े हैं? कम से कम 3 कोने दर्ज करें, या नमूना खेत लोड करें।',
+                                'Standing in your field now? Capture at least 3 corners, or load a sample Indore field.',
+                            )}
                         </CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-4">
@@ -127,7 +148,9 @@ export default function GpsWalkField({ farmers }: Props) {
                                 className="bg-mustard text-teal font-bold"
                             >
                                 <LocateFixed className="size-5" />
-                                <span>Capture Corner ({points.length})</span>
+                                <span>
+                                    {t('कोना दर्ज करें', 'Capture corner')} ({points.length})
+                                </span>
                             </Button>
                             <Button
                                 type="button"
@@ -136,7 +159,7 @@ export default function GpsWalkField({ farmers }: Props) {
                                 onClick={handleLoadSample}
                                 className="bg-card"
                             >
-                                Load Sample Indore Field
+                                {t('नमूना खेत लोड करें', 'Load sample Indore field')}
                             </Button>
                             <Button
                                 type="button"
@@ -148,7 +171,7 @@ export default function GpsWalkField({ farmers }: Props) {
                                 }}
                             >
                                 <RotateCcw className="size-4" />
-                                <span>Reset</span>
+                                <span>{t('फिर से शुरू', 'Reset')}</span>
                             </Button>
                         </div>
 
@@ -156,20 +179,24 @@ export default function GpsWalkField({ farmers }: Props) {
 
                         <div className="rounded-lg border-2 border-sage bg-background p-4 space-y-2">
                             <div className="text-sm font-semibold text-muted-foreground">
-                                GPS Polygon Estimate (not final):
+                                {t('GPS अनुमान (अंतिम नहीं)', 'GPS estimate (not final)')}
                             </div>
                             <div className="text-2xl font-bold tabular-nums text-foreground">
-                                {estAcres.toFixed(2)} acres · {estBigha.toFixed(2)} bigha
+                                {estAcres.toFixed(2)} {t('एकड़', 'acres')} · {estBigha.toFixed(2)} {t('बीघा', 'bigha')}
                             </div>
-                            <div className="text-xs font-mono text-muted-foreground">
-                                {Math.round(estSqM).toLocaleString()} m² across {points.length} corner(s)
+                            <div className="text-sm text-muted-foreground tabular-nums">
+                                {Math.round(estSqM).toLocaleString('en-IN')} m² ·{' '}
+                                {t(
+                                    `${points.length} कोने`,
+                                    `${points.length} ${points.length === 1 ? 'corner' : 'corners'}`,
+                                )}
                             </div>
                         </div>
 
                         {points.length > 0 && (
-                            <div className="grid grid-cols-2 gap-2 text-xs font-mono text-muted-foreground">
+                            <div className="grid grid-cols-1 gap-2 text-sm font-mono text-muted-foreground sm:grid-cols-2">
                                 {points.map((p, idx) => (
-                                    <div key={idx} className="rounded border border-sage/60 bg-white px-2.5 py-1.5">
+                                    <div key={idx} className="rounded-md border border-sage/60 bg-card px-2.5 py-1.5">
                                         #{idx + 1}: {p.lat}, {p.lng}
                                     </div>
                                 ))}
@@ -182,64 +209,71 @@ export default function GpsWalkField({ farmers }: Props) {
                     <CardHeader>
                         <CardTitle className="flex items-center gap-2 text-lg">
                             <CheckCircle2 className="size-5 text-leaf" />
-                            <span>Step 2: Farmer & Operator Confirm Acres</span>
+                            <span>
+                                {t('कदम 2: किसान व ऑपरेटर एकड़ पक्के करें', 'Step 2: Farmer & operator confirm acres')}
+                            </span>
                         </CardTitle>
                         <CardDescription>
-                            GPS gives an estimate only. Enter the final agreed acres to save this field.
+                            {t(
+                                'GPS सिर्फ अनुमान देता है। खेत सेव करने के लिए तय हुए एकड़ लिखें।',
+                                'GPS gives an estimate only. Enter the agreed acres to save this field.',
+                            )}
                         </CardDescription>
                     </CardHeader>
                     <CardContent>
                         <form onSubmit={handleSave} className="space-y-4">
+                            {farmers.length > 1 && (
+                                <div className="space-y-1.5">
+                                    <Label>{t('किसान', 'Farmer')}</Label>
+                                    <Select value={farmerId} onValueChange={(v) => v && setFarmerId(v)}>
+                                        <SelectTrigger className="w-full bg-card">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {farmers.map((f) => (
+                                                <SelectItem key={f.id} value={String(f.id)}>
+                                                    {f.name} ({f.phone})
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            )}
                             <div className="space-y-1.5">
-                                <Label>Farmer</Label>
-                                <Select value={farmerId} onValueChange={(v) => v && setFarmerId(v)}>
-                                    <SelectTrigger className="w-full bg-white">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {farmers.map((f) => (
-                                            <SelectItem key={f.id} value={String(f.id)}>
-                                                {f.name} ({f.phone})
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                            <div className="space-y-1.5">
-                                <Label htmlFor="gps-field-name">Field Name</Label>
+                                <Label htmlFor="gps-field-name">{t('खेत का नाम', 'Field name')}</Label>
                                 <Input
                                     id="gps-field-name"
                                     value={fieldName}
                                     onChange={(e) => setFieldName(e.target.value)}
-                                    className="bg-white"
+                                    className="bg-card"
                                     required
                                 />
                             </div>
                             <div className="grid grid-cols-2 gap-3">
                                 <div className="space-y-1.5">
-                                    <Label htmlFor="gps-acres">Confirmed Acres</Label>
+                                    <Label htmlFor="gps-acres">{t('पक्के एकड़', 'Confirmed acres')}</Label>
                                     <Input
                                         id="gps-acres"
                                         type="number"
                                         step="0.05"
                                         value={confirmedAcres}
                                         onChange={(e) => setConfirmedAcres(e.target.value)}
-                                        className="bg-white"
+                                        className="bg-card"
                                         required
                                     />
                                 </div>
                                 <div className="space-y-1.5">
-                                    <Label htmlFor="gps-crop">Crop</Label>
+                                    <Label htmlFor="gps-crop">{t('फसल', 'Crop')}</Label>
                                     <Input
                                         id="gps-crop"
                                         value={crop}
                                         onChange={(e) => setCrop(e.target.value)}
-                                        className="bg-white"
+                                        className="bg-card"
                                     />
                                 </div>
                             </div>
                             <Button type="submit" size="lg" className="w-full bg-leaf text-white font-bold">
-                                Save Confirmed Field
+                                {t('पक्का खेत सेव करें', 'Save confirmed field')}
                             </Button>
                         </form>
                     </CardContent>

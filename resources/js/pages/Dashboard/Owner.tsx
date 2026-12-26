@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts';
 import { DatePicker } from '@/components/DatePicker';
 import { EmptyState } from '@/components/EmptyState';
-import { StatusMark } from '@/components/StatusMark';
+import { StatusMark, statusLabel } from '@/components/StatusMark';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart';
@@ -66,6 +66,25 @@ function todayIso(): string {
     return new Date().toISOString().slice(0, 10);
 }
 
+const ENTRY_TYPE_LABEL: Record<string, string> = {
+    tractor_emi: 'Tractor EMI',
+    operator_pay: 'Operator pay',
+    subsidy_claim: '40% subsidy claim',
+    other_expense: 'Other expense',
+};
+
+const PERIOD_LABEL: Record<'today' | 'week' | 'season', string> = {
+    today: 'Today',
+    week: 'This week',
+    season: 'Full season',
+};
+
+function compactInr(rupees: number): string {
+    if (Math.abs(rupees) >= 100_000) return `₹${(rupees / 100_000).toFixed(1)}L`;
+    if (Math.abs(rupees) >= 1_000) return `₹${Math.round(rupees / 1_000)}k`;
+    return `₹${rupees}`;
+}
+
 export default function OwnerDashboard({
     period,
     summary,
@@ -77,7 +96,7 @@ export default function OwnerDashboard({
 }: Props) {
     const { props } = usePage<SharedProps>();
     const user = props.auth.user;
-    const [lang, setLang] = useState<'hi' | 'en'>(user?.preferred_lang === 'en' ? 'en' : 'hi');
+    const [lang, setLang] = useState<'hi' | 'en'>('en');
     const section = useSection(SECTIONS, 'overview');
     const isOwner = user?.role === 'owner';
 
@@ -142,7 +161,7 @@ export default function OwnerDashboard({
     return (
         <AgriShell
             title={pageTitle}
-            subtitle={`Period: ${period.toUpperCase()} · Income vs Cost per machine, fleet utilization, khata dues, and SMAM subsidies`}
+            subtitle={`${PERIOD_LABEL[period]} · income vs cost per machine, fleet use, khata dues and SMAM subsidies`}
             lang={lang}
             onLangChange={setLang}
             actions={
@@ -251,8 +270,19 @@ export default function OwnerDashboard({
                                 <ChartContainer config={financeChartConfig} className="h-72 w-full">
                                     <BarChart data={chartData}>
                                         <CartesianGrid vertical={false} stroke="#95B08C" strokeOpacity={0.35} />
-                                        <XAxis dataKey="code" tickLine={false} axisLine={false} />
-                                        <YAxis tickLine={false} axisLine={false} />
+                                        <XAxis
+                                            dataKey="code"
+                                            tickLine={false}
+                                            axisLine={false}
+                                            interval={0}
+                                            tickMargin={8}
+                                        />
+                                        <YAxis
+                                            tickLine={false}
+                                            axisLine={false}
+                                            width={64}
+                                            tickFormatter={compactInr}
+                                        />
                                         <ChartTooltip content={<ChartTooltipContent />} />
                                         <Bar dataKey="income" fill="#2F6B54" radius={[4, 4, 0, 0]} />
                                         <Bar dataKey="cost" fill="#A8432F" radius={[4, 4, 0, 0]} />
@@ -263,14 +293,22 @@ export default function OwnerDashboard({
 
                         <Card>
                             <CardHeader>
-                                <CardTitle className="text-lg">Busy vs Idle Fleet Hours ({period})</CardTitle>
+                                <CardTitle className="text-lg">
+                                    Busy vs Idle Fleet Hours ({PERIOD_LABEL[period].toLowerCase()})
+                                </CardTitle>
                             </CardHeader>
                             <CardContent>
                                 <ChartContainer config={utilChartConfig} className="h-72 w-full">
                                     <BarChart data={chartData}>
                                         <CartesianGrid vertical={false} stroke="#95B08C" strokeOpacity={0.35} />
-                                        <XAxis dataKey="code" tickLine={false} axisLine={false} />
-                                        <YAxis tickLine={false} axisLine={false} />
+                                        <XAxis
+                                            dataKey="code"
+                                            tickLine={false}
+                                            axisLine={false}
+                                            interval={0}
+                                            tickMargin={8}
+                                        />
+                                        <YAxis tickLine={false} axisLine={false} width={40} />
                                         <ChartTooltip content={<ChartTooltipContent />} />
                                         <Bar dataKey="busy" stackId="h" fill="#2F6B54" radius={[0, 0, 0, 0]} />
                                         <Bar dataKey="idle" stackId="h" fill="#95B08C" radius={[4, 4, 0, 0]} />
@@ -470,7 +508,9 @@ export default function OwnerDashboard({
                                         {entries.map((e) => (
                                             <TableRow key={e.id}>
                                                 <TableCell className="pl-6">
-                                                    <div className="font-mono text-xs uppercase">{e.entry_type}</div>
+                                                    <div className="font-semibold">
+                                                        {ENTRY_TYPE_LABEL[e.entry_type] ?? e.entry_type}
+                                                    </div>
                                                     <div className="text-xs text-muted-foreground">{e.entry_date}</div>
                                                 </TableCell>
                                                 <TableCell className="font-medium">
@@ -492,7 +532,7 @@ export default function OwnerDashboard({
                                                                 : 'pending'
                                                         }
                                                     >
-                                                        {e.claim_status}
+                                                        {statusLabel(e.claim_status, lang)}
                                                     </StatusMark>
                                                 </TableCell>
                                             </TableRow>

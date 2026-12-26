@@ -1,9 +1,9 @@
-import { router, usePage } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import { AlertTriangle, CheckCircle2, Package, Wrench } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 import { EmptyState } from '@/components/EmptyState';
-import { StatusMark } from '@/components/StatusMark';
+import { StatusMark, statusLabel } from '@/components/StatusMark';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useSection } from '@/hooks/use-section';
 import { AgriShell } from '@/layouts/AgriShell';
-import { formatInr, type Machine, type SharedProps } from '@/types';
+import { formatInr, type Machine } from '@/types';
 
 interface TicketRow {
     id: number;
@@ -44,9 +44,7 @@ interface Props {
 const SECTIONS = ['tickets', 'parts'] as const;
 
 export default function MaintenanceIndex({ machines, tickets, spare_parts }: Props) {
-    const { props } = usePage<SharedProps>();
-    const user = props.auth.user;
-    const [lang, setLang] = useState<'hi' | 'en'>(user?.preferred_lang === 'en' ? 'en' : 'hi');
+    const [lang, setLang] = useState<'hi' | 'en'>('en');
     const section = useSection(SECTIONS, 'tickets');
 
     const [machineId, setMachineId] = useState<string>(machines[0]?.id ? String(machines[0].id) : '');
@@ -245,7 +243,7 @@ export default function MaintenanceIndex({ machines, tickets, spare_parts }: Pro
                                                 </TableCell>
                                                 <TableCell>
                                                     <StatusMark tone={t.status === 'repaired' ? 'done' : 'alert'}>
-                                                        {t.status}
+                                                        {statusLabel(t.status, lang)}
                                                     </StatusMark>
                                                 </TableCell>
                                                 <TableCell className="pr-6">

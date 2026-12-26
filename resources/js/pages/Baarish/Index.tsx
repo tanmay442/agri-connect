@@ -1,4 +1,4 @@
-import { router, usePage } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import { Check, CloudRain, Volume2, X } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AgriShell } from '@/layouts/AgriShell';
-import { speakHindi, type Assignment, type BaarishPlan, type SharedProps } from '@/types';
+import { speakHindi, type Assignment, type BaarishPlan } from '@/types';
 
 interface Props {
     plans: BaarishPlan[];
@@ -16,9 +16,7 @@ interface Props {
 }
 
 export default function BaarishIndex({ plans, active_assignments }: Props) {
-    const { props } = usePage<SharedProps>();
-    const user = props.auth.user;
-    const [lang, setLang] = useState<'hi' | 'en'>(user?.preferred_lang === 'en' ? 'en' : 'hi');
+    const [lang, setLang] = useState<'hi' | 'en'>('en');
 
     const [triggerType, setTriggerType] = useState('rain');
     const [rainMm, setRainMm] = useState('110');

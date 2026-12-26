@@ -30,7 +30,7 @@ interface Props {
 export default function FarmersIndex({ farmers, villages, groups }: Props) {
     const { props } = usePage<SharedProps>();
     const user = props.auth.user;
-    const [lang, setLang] = useState<'hi' | 'en'>(user?.preferred_lang === 'en' ? 'en' : 'hi');
+    const [lang, setLang] = useState<'hi' | 'en'>('en');
 
     const canManageVillages = user?.role === 'manager' || user?.role === 'owner';
     const section = useSection(canManageVillages ? (['fields', 'villages'] as const) : (['fields'] as const), 'fields');
@@ -473,7 +473,7 @@ export default function FarmersIndex({ farmers, villages, groups }: Props) {
                                                                     bigha ({sqMToAcres(fld.area_sq_m).toFixed(2)} ac)
                                                                 </span>
                                                                 {fld.lat && fld.lng && (
-                                                                    <span className="ml-2 font-mono text-[11px] text-leaf">
+                                                                    <span className="ml-2 font-mono text-sm text-leaf">
                                                                         [{fld.lat.toFixed(3)}, {fld.lng.toFixed(3)}]
                                                                     </span>
                                                                 )}

@@ -14,7 +14,7 @@ import {
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 import { EmptyState } from '@/components/EmptyState';
-import { StatusMark } from '@/components/StatusMark';
+import { StatusMark, statusLabel } from '@/components/StatusMark';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -55,7 +55,7 @@ export default function VoiceIndex({
 }: Props) {
     const { props } = usePage<SharedProps>();
     const user = props.auth.user;
-    const [lang, setLang] = useState<'hi' | 'en'>(user?.preferred_lang === 'en' ? 'en' : 'hi');
+    const [lang, setLang] = useState<'hi' | 'en'>('en');
 
     const isStaff =
         user?.role === 'manager' || user?.role === 'owner' || user?.role === 'operator' || user?.role === 'mechanic';
@@ -202,15 +202,23 @@ export default function VoiceIndex({
                 : 'Unified Intake Inbox (Telegram & Missed Calls)'
             : lang === 'hi'
               ? 'आवाज़ सहायक (बोलकर बुकिंग)'
-              : 'Voice Assistant (Web Mic + Gemini)';
+              : user?.role === 'farmer'
+                ? 'Book by voice'
+                : 'Voice Assistant (Web Mic + Gemini)';
 
     return (
         <AgriShell
             title={pageTitle}
             subtitle={
                 section === 'inbox'
-                    ? 'Telegram long polling, Share-Contact farmer linking, and simulated missed-call callbacks'
-                    : `Swappable speech engine: ${speech_provider} · fills 5 blanks one at a time, reads back, books only after Yes`
+                    ? lang === 'hi'
+                        ? 'टेलीग्राम संदेश, शेयर-कॉन्टैक्ट से किसान जोड़ना और मिस्ड कॉल पर वापसी कॉल'
+                        : 'Telegram messages, Share-Contact farmer linking and missed-call callbacks'
+                    : lang === 'hi'
+                      ? '5 सवाल एक-एक करके पूछे जाते हैं, फिर पढ़कर सुनाया जाता है। "हाँ" कहने पर ही बुकिंग होती है।'
+                      : user?.role === 'farmer'
+                        ? 'Answer 5 short questions. We read your booking back and only book after you say Yes.'
+                        : `Speech engine: ${speech_provider}. Fills 5 blanks one at a time, reads them back, and books only after Yes.`
             }
             lang={lang}
             onLangChange={setLang}
@@ -285,8 +293,10 @@ export default function VoiceIndex({
                                               : 'Tap to Speak (Hindi / EN)'}
                                     </span>
                                 </Button>
-                                <p className="text-xs text-muted-foreground">
-                                    2 unclear replies automatically escalate to a Manager callback.
+                                <p className="text-sm text-muted-foreground">
+                                    {lang === 'hi'
+                                        ? 'दो बार बात समझ न आने पर प्रबंधक आपको वापस कॉल करेंगे।'
+                                        : 'After 2 unclear replies, a manager calls you back.'}
                                 </p>
                             </div>
 
@@ -296,7 +306,9 @@ export default function VoiceIndex({
                                         <Label>{lang === 'hi' ? 'किसान चुनें' : 'Farmer'}</Label>
                                         <Select value={farmerId} onValueChange={(v) => v && setFarmerId(v)}>
                                             <SelectTrigger className="w-full bg-white">
-                                                <SelectValue placeholder="Choose farmer" />
+                                                <SelectValue
+                                                    placeholder={lang === 'hi' ? 'किसान चुनें' : 'Choose farmer'}
+                                                />
                                             </SelectTrigger>
                                             <SelectContent>
                                                 {farmers.map((f) => (
@@ -331,7 +343,9 @@ export default function VoiceIndex({
                                         )}
                                         {lastReply.booked_code && (
                                             <div className="pt-1">
-                                                <StatusMark tone="done">Confirmed {lastReply.booked_code}</StatusMark>
+                                                <StatusMark tone="done">
+                                                    {lang === 'hi' ? 'बुकिंग पक्की' : 'Confirmed'} {lastReply.booked_code}
+                                                </StatusMark>
                                             </div>
                                         )}
                                     </div>
@@ -397,7 +411,7 @@ export default function VoiceIndex({
                                             size="sm"
                                             disabled={busy}
                                             onClick={() => void sendTurn(phrase)}
-                                            className="bg-card text-xs"
+                                            className="h-auto min-h-11 bg-card py-2 whitespace-normal text-left"
                                         >
                                             {phrase}
                                         </Button>
@@ -405,12 +419,31 @@ export default function VoiceIndex({
                                 </div>
 
                                 {session && (
-                                    <div className="text-xs text-muted-foreground border-t border-sage/60 pt-3">
-                                        Current slots: Service = <strong>{selectedService?.name_en ?? '—'}</strong> ·
-                                        Date = <strong>{session.preferred_date ?? '—'}</strong> · Crop ={' '}
-                                        <strong>{session.crop ?? '—'}</strong> · Status ={' '}
-                                        <strong>{session.status}</strong>
-                                    </div>
+                                    <dl className="grid grid-cols-2 gap-x-4 gap-y-1 border-t border-sage/60 pt-3 text-sm text-muted-foreground sm:grid-cols-4">
+                                        {[
+                                            {
+                                                label: lang === 'hi' ? 'मशीन' : 'Service',
+                                                value:
+                                                    (lang === 'hi'
+                                                        ? selectedService?.name_hi
+                                                        : selectedService?.name_en) ?? '—',
+                                            },
+                                            {
+                                                label: lang === 'hi' ? 'दिन' : 'Date',
+                                                value: session.preferred_date ?? '—',
+                                            },
+                                            { label: lang === 'hi' ? 'फसल' : 'Crop', value: session.crop ?? '—' },
+                                            {
+                                                label: lang === 'hi' ? 'स्थिति' : 'Status',
+                                                value: statusLabel(session.status, lang),
+                                            },
+                                        ].map((slot) => (
+                                            <div key={slot.label} className="flex flex-col">
+                                                <dt>{slot.label}</dt>
+                                                <dd className="font-semibold text-foreground">{slot.value}</dd>
+                                            </div>
+                                        ))}
+                                    </dl>
                                 )}
                             </div>
                         </CardContent>
@@ -563,7 +596,7 @@ export default function VoiceIndex({
                                                                 : 'alert'
                                                         }
                                                     >
-                                                        {item.status}
+                                                        {statusLabel(item.status, lang)}
                                                     </StatusMark>
                                                 </TableCell>
                                                 <TableCell className="pr-6">

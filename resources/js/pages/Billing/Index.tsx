@@ -2,6 +2,7 @@ import { router, usePage } from '@inertiajs/react';
 import { CheckCircle2, FilePlus2, IndianRupee, QrCode, Send } from 'lucide-react';
 import { useState } from 'react';
 import { DatePicker } from '@/components/DatePicker';
+import { statusLabel } from '@/components/StatusMark';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -57,7 +58,7 @@ function UpiQrPanel({ uri, amountPaise, billNumber }: { uri: string; amountPaise
                     on ? <rect key={i} x={i % 15} y={Math.floor(i / 15)} width="1" height="1" fill="#16393F" /> : null,
                 )}
             </svg>
-            <div className="text-[11px] font-mono break-all text-muted-foreground">{uri}</div>
+            <div className="text-sm font-mono break-all text-muted-foreground">{uri}</div>
         </div>
     );
 }
@@ -65,7 +66,7 @@ function UpiQrPanel({ uri, amountPaise, billNumber }: { uri: string; amountPaise
 export default function BillingIndex({ bills, summary }: Props) {
     const { props } = usePage<SharedProps>();
     const user = props.auth.user;
-    const [lang, setLang] = useState<'hi' | 'en'>(user?.preferred_lang === 'en' ? 'en' : 'hi');
+    const [lang, setLang] = useState<'hi' | 'en'>('en');
 
     const canManage = user?.role === 'manager' || user?.role === 'owner';
     const isStaff = canManage || user?.role === 'operator' || user?.role === 'mechanic';
@@ -144,7 +145,7 @@ export default function BillingIndex({ bills, summary }: Props) {
             subtitle={
                 lang === 'hi'
                     ? 'कृषि मशीनरी किराये पर 0% GST — नकद, UPI QR, या फसल बाद भुगतान व सुधार लाइनें'
-                    : '0% GST on agricultural machinery hire · manual Cash/UPI + UPI QR · immutable adjustment lines'
+                    : '0% GST on farm machinery hire. Pay by cash or UPI QR; corrections are added as new lines.'
             }
             lang={lang}
             onLangChange={setLang}
@@ -210,19 +211,26 @@ export default function BillingIndex({ bills, summary }: Props) {
                             {lang === 'hi' ? 'बिल व खाता बही' : 'Bills & Khata Ledger'}
                         </CardTitle>
                         <CardDescription className="text-sm text-muted-foreground">
-                            Sent bills are never overwritten directly — corrections are appended as immutable adjustment
-                            lines with an audit reason.
+                            {lang === 'hi'
+                                ? 'भेजा गया बिल कभी बदला नहीं जाता। सुधार नई लाइन के रूप में कारण सहित जुड़ता है।'
+                                : 'Sent bills are never edited. Corrections are added as new adjustment lines with a reason.'}
                         </CardDescription>
                     </CardHeader>
                     <CardContent className="p-0">
                         <Table className="w-full table-fixed">
                             <TableHeader>
                                 <TableRow>
-                                    <TableHead className="w-[18%] pl-6">Bill / Farmer</TableHead>
-                                    <TableHead className="w-[20%]">Breakdown (0% GST)</TableHead>
-                                    <TableHead className="w-[18%]">Paid / Due</TableHead>
-                                    <TableHead className="w-[14%]">Status</TableHead>
-                                    <TableHead className="w-[30%] pr-6">Actions</TableHead>
+                                    <TableHead className="w-[18%] pl-6">
+                                        {lang === 'hi' ? 'बिल / किसान' : 'Bill / Farmer'}
+                                    </TableHead>
+                                    <TableHead className="w-[20%]">
+                                        {lang === 'hi' ? 'हिसाब (0% GST)' : 'Breakdown (0% GST)'}
+                                    </TableHead>
+                                    <TableHead className="w-[18%]">
+                                        {lang === 'hi' ? 'चुकाया / बाकी' : 'Paid / Due'}
+                                    </TableHead>
+                                    <TableHead className="w-[14%]">{lang === 'hi' ? 'स्थिति' : 'Status'}</TableHead>
+                                    <TableHead className="w-[30%] pr-6">{lang === 'hi' ? 'कार्य' : 'Actions'}</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
@@ -232,8 +240,13 @@ export default function BillingIndex({ bills, summary }: Props) {
                                             colSpan={5}
                                             className="py-10 text-center text-base text-muted-foreground"
                                         >
-                                            No bills yet. Complete a field job under Field Jobs to generate a 0% GST
-                                            bill automatically.
+                                            {canManage
+                                                ? lang === 'hi'
+                                                    ? 'अभी कोई बिल नहीं। फील्ड जॉब पूरा होते ही 0% GST बिल अपने आप बनेगा।'
+                                                    : 'No bills yet. Completing a field job creates a 0% GST bill automatically.'
+                                                : lang === 'hi'
+                                                  ? 'अभी कोई बिल नहीं। मशीन का काम पूरा होने पर बिल यहाँ दिखेगा।'
+                                                  : 'No bills yet. Your bill appears here once the machine work is done.'}
                                         </TableCell>
                                     </TableRow>
                                 ) : (
@@ -293,7 +306,10 @@ export default function BillingIndex({ bills, summary }: Props) {
                                                         </span>
                                                     ) : (
                                                         <span className="font-semibold capitalize text-foreground">
-                                                            {bill.status} ({bill.payment_mode})
+                                                            {statusLabel(bill.status, lang)}
+                                                            {bill.payment_mode
+                                                                ? ` (${bill.payment_mode.toUpperCase()})`
+                                                                : ''}
                                                         </span>
                                                     )}
                                                 </TableCell>

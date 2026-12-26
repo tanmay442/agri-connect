@@ -34,7 +34,7 @@ const OFFLINE_KEY = 'dharti_offline_job_starts_v1';
 export default function JobsIndex({ assignments, jobs, machines, recent_fuel }: Props) {
     const { props } = usePage<SharedProps>();
     const user = props.auth.user;
-    const [lang, setLang] = useState<'hi' | 'en'>(user?.preferred_lang === 'en' ? 'en' : 'hi');
+    const [lang, setLang] = useState<'hi' | 'en'>('en');
     const section = useSection(['jobs', 'fuel'] as const, 'jobs');
     // Operators have no sidebar, so they see both parts on one page.
     const isOperator = user?.role === 'operator';
