@@ -1,0 +1,799 @@
+use laravel::inertia::{self, Page, props};
+use laravel::model::{create, update};
+use laravel::prelude::*;
+use laravel::str;
+use serde_json::json;
+
+use crate::actions::dharti;
+use crate::ai::speech::{GeminiSpeechProvider, active_speech_provider};
+use crate::models::{Booking, Farmer, Field, IntakeItem, RentalService, User, UserRole, VoiceSession};
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct VoiceTurnInput {
+    pub session_id: Option<u64>,
+    pub farmer_id: Option<u64>,
+    pub text: Option<String>,
+    pub audio_base64: Option<String>,
+    pub audio_mime: Option<String>,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct SimulateMissedCallInput {
+    #[validate(required, max_length(20))]
+    pub phone: String,
+    pub note: Option<String>,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct TelegramContactInput {
+    pub chat_id: i64,
+    #[validate(required, max_length(20))]
+    pub phone: String,
+    pub sender_name: Option<String>,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct TelegramMessageInput {
+    pub chat_id: i64,
+    #[validate(required, max_length(500))]
+    pub text: String,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct ResolveIntakeInput {
+    #[validate(required, one_of(["callback_done", "booked"]))]
+    pub status: String,
+}
+
+pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+    dharti::ensure_seed_data().await?;
+
+    let farmers = if user.role == UserRole::Farmer {
+        Farmer::query()
+            .filter(Farmer::user_id.eq(user.id) & Farmer::deleted_at.is_null())
+            .with((Farmer::village, Farmer::fields))
+            .get()
+            .await?
+    } else {
+        Farmer::query()
+            .filter(Farmer::deleted_at.is_null())
+            .with((Farmer::village, Farmer::fields))
+            .order_by(Farmer::name.asc())
+            .get()
+            .await?
+    };
+
+    let services = RentalService::query()
+        .filter(RentalService::active.eq(true))
+        .order_by(RentalService::id.asc())
+        .get()
+        .await?;
+
+    let active_session = VoiceSession::query()
+        .filter(VoiceSession::user_id.eq(user.id) & VoiceSession::status.eq("active"))
+        .order_by(VoiceSession::created_at.desc())
+        .first()
+        .await?;
+
+    let intake_items = if user.role.is_staff() {
+        IntakeItem::query()
+            .with(IntakeItem::farmer)
+            .order_by(IntakeItem::created_at.desc())
+            .limit(30)
+            .get()
+            .await?
+    } else {
+        Vec::new()
+    };
+
+    let provider = active_speech_provider();
+    let telegram_configured = std::env::var("TELEGRAM_BOT_TOKEN")
+        .map(|v| !v.trim().is_empty())
+        .unwrap_or(false);
+
+    Ok(inertia::render(
+        "Voice/Index",
+        props! {
+            farmers,
+            services,
+            active_session,
+            intake_items,
+            speech_provider => provider.provider_name(),
+            telegram_configured,
+        },
+    ))
+}
+
+pub async fn turn(
+    Authenticated(user): Authenticated<User>,
+    Valid(input): Valid<VoiceTurnInput>,
+) -> laravel::Result<Response> {
+    let mut text = input.text.clone().unwrap_or_default().trim().to_string();
+
+    // If audio was recorded from the web mic, transcribe via Gemini swappable provider first.
+    if text.is_empty()
+        && let Some(ref b64) = input.audio_base64
+        && let Some(gemini) = GeminiSpeechProvider::from_env()
+    {
+        let mime = input.audio_mime.as_deref().unwrap_or("audio/webm");
+        if let Some(transcribed) = gemini.transcribe_audio_base64(b64, mime).await {
+            text = transcribed;
+        }
+    }
+
+    let mut session = if let Some(sid) = input.session_id {
+        VoiceSession::find(sid).await?
+    } else {
+        VoiceSession::query()
+            .filter(VoiceSession::user_id.eq(user.id) & VoiceSession::status.eq("active"))
+            .order_by(VoiceSession::created_at.desc())
+            .first()
+            .await?
+    };
+
+    let default_farmer_id = if let Some(fid) = input.farmer_id {
+        Some(fid)
+    } else {
+        Farmer::first_where(Farmer::user_id.eq(user.id) & Farmer::deleted_at.is_null())
+            .await?
+            .map(|f| f.id)
+    };
+
+    if session.is_none() {
+        session = Some(
+            create!(VoiceSession {
+                ulid: str::ulid(),
+                user_id: Some(user.id),
+                farmer_id: default_farmer_id,
+                channel: "web_mic",
+                transcript_json: json!([]),
+            })
+            .await?,
+        );
+    }
+
+    let mut sess = session.expect("session created");
+    if sess.farmer_id.is_none() && default_farmer_id.is_some() {
+        update!(sess {
+            farmer_id: default_farmer_id,
+        })
+        .await?;
+    }
+
+    let (reply_hi, reply_en, booked_code) = process_voice_turn(&user, &mut sess, &text).await?;
+
+    Ok(Json(json!({
+        "ok": true,
+        "transcript": text,
+        "reply_hi": reply_hi,
+        "reply_en": reply_en,
+        "booked_code": booked_code,
+        "session": sess,
+    }))
+    .into_response())
+}
+
+pub async fn reset(Authenticated(user): Authenticated<User>) -> laravel::Result<Redirect> {
+    let active = VoiceSession::query()
+        .filter(VoiceSession::user_id.eq(user.id) & VoiceSession::status.eq("active"))
+        .get()
+        .await?;
+    for mut s in active {
+        update!(s { status: "closed" }).await?;
+    }
+    Ok(redirect!(index))
+}
+
+pub async fn simulate_missed_call(
+    Authenticated(user): Authenticated<User>,
+    Valid(input): Valid<SimulateMissedCallInput>,
+) -> laravel::Result<Redirect> {
+    let phone = normalize_phone(&input.phone);
+    let farmer = Farmer::first_where(Farmer::phone.eq(&phone) & Farmer::deleted_at.is_null()).await?;
+
+    let summary = match &farmer {
+        Some(f) => format!("Missed call callback requested by {} ({})", f.name, phone),
+        None => format!("Missed call callback from unregistered number {phone}"),
+    };
+
+    let item = create!(IntakeItem {
+        ulid: str::ulid(),
+        channel: "missed_call",
+        farmer_id: farmer.as_ref().map(|f| f.id),
+        phone: Some(&phone),
+        sender_name: farmer.as_ref().map(|f| f.name.as_str()),
+        summary: &summary,
+        transcript: input.note.as_deref(),
+        status: "open",
+    })
+    .await?;
+
+    dharti::record_audit(
+        Some(user.id),
+        "user",
+        "intake.missed_call_simulated",
+        "intake_item",
+        item.id.to_string(),
+        summary,
+        input.note,
+        None,
+        Some(json!({ "phone": phone })),
+    )
+    .await?;
+
+    let _ = inertia::flash("toast", format!("मिस्ड कॉल कॉलबैक इनबॉक्स में जुड़ा ({phone})"));
+    Ok(redirect!(index))
+}
+
+/// Share-Contact button in Telegram links chat_id to the farmer by phone number (idempotent).
+pub async fn simulate_telegram_contact(
+    Authenticated(user): Authenticated<User>,
+    Valid(input): Valid<TelegramContactInput>,
+) -> laravel::Result<Redirect> {
+    let phone = normalize_phone(&input.phone);
+    let Some(mut farmer) = Farmer::first_where(Farmer::phone.eq(&phone) & Farmer::deleted_at.is_null()).await? else {
+        let _ = inertia::flash(
+            "toast",
+            format!("No registered farmer found with phone {phone}. Register farmer first."),
+        );
+        return Ok(redirect!(index));
+    };
+
+    update!(farmer {
+        telegram_chat_id: Some(input.chat_id),
+    })
+    .await?;
+
+    let summary = format!(
+        "Telegram chat {} linked to {} ({}) via Share Contact",
+        input.chat_id, farmer.name, phone
+    );
+
+    create!(IntakeItem {
+        ulid: str::ulid(),
+        channel: "telegram",
+        farmer_id: Some(farmer.id),
+        phone: Some(&phone),
+        sender_name: input.sender_name.as_deref().or(Some(farmer.name.as_str())),
+        telegram_chat_id: Some(input.chat_id),
+        summary: &summary,
+        status: "callback_done",
+        handled_by_user_id: Some(user.id),
+    })
+    .await?;
+
+    dharti::record_audit(
+        Some(user.id),
+        "user",
+        "telegram.contact_linked",
+        "farmer",
+        farmer.id.to_string(),
+        summary,
+        None,
+        None,
+        Some(json!({ "telegram_chat_id": input.chat_id })),
+    )
+    .await?;
+
+    let _ = inertia::flash(
+        "toast",
+        format!("टेलीग्राम चैट {} किसान {} से जुड़ा", input.chat_id, farmer.name),
+    );
+    Ok(redirect!(index))
+}
+
+/// Processes a Telegram message (from live long polling or simulator) through the same 5-blank assistant.
+pub async fn simulate_telegram_message(
+    Authenticated(user): Authenticated<User>,
+    Valid(input): Valid<TelegramMessageInput>,
+) -> laravel::Result<Redirect> {
+    let farmer =
+        Farmer::first_where(Farmer::telegram_chat_id.eq(Some(input.chat_id)) & Farmer::deleted_at.is_null()).await?;
+
+    let mut sess = match VoiceSession::query()
+        .filter(VoiceSession::external_chat_id.eq(Some(input.chat_id)) & VoiceSession::status.eq("active"))
+        .order_by(VoiceSession::created_at.desc())
+        .first()
+        .await?
+    {
+        Some(existing) => existing,
+        None => {
+            create!(VoiceSession {
+                ulid: str::ulid(),
+                user_id: Some(user.id),
+                farmer_id: farmer.as_ref().map(|f| f.id),
+                channel: "telegram",
+                external_chat_id: Some(input.chat_id),
+                transcript_json: json!([]),
+            })
+            .await?
+        }
+    };
+
+    let (reply_hi, _reply_en, booked_code) = process_voice_turn(&user, &mut sess, &input.text).await?;
+
+    let summary = if let Some(ref code) = booked_code {
+        format!("Telegram booked {code}: {}", input.text)
+    } else {
+        format!("Telegram message: {}", input.text)
+    };
+
+    create!(IntakeItem {
+        ulid: str::ulid(),
+        channel: "telegram",
+        farmer_id: farmer.as_ref().map(|f| f.id),
+        phone: farmer.as_ref().map(|f| f.phone.as_str()),
+        sender_name: farmer.as_ref().map(|f| f.name.as_str()),
+        telegram_chat_id: Some(input.chat_id),
+        summary: &summary,
+        transcript: Some(&format!("Farmer: {}\nBot: {}", input.text, reply_hi)),
+        status: if booked_code.is_some() { "booked" } else { "open" },
+    })
+    .await?;
+
+    let _ = inertia::flash("toast", format!("Telegram जवाब: {reply_hi}"));
+    Ok(redirect!(index))
+}
+
+pub async fn resolve_intake(
+    Authenticated(user): Authenticated<User>,
+    mut intake_item: IntakeItem,
+    Valid(input): Valid<ResolveIntakeInput>,
+) -> laravel::Result<Redirect> {
+    if !user.role.is_staff() {
+        return Err(laravel::abort(403));
+    }
+    if intake_item.status == input.status {
+        return Ok(redirect!(index));
+    }
+
+    update!(intake_item {
+        status: &input.status,
+        handled_by_user_id: Some(user.id),
+    })
+    .await?;
+
+    let _ = inertia::flash("toast", format!("इनबॉक्स आइटम अपडेट हुआ ({})", input.status));
+    Ok(redirect!(index))
+}
+
+/// Optional live Telegram Bot long-polling tick when TELEGRAM_BOT_TOKEN is configured.
+pub async fn poll_telegram_once(Authenticated(user): Authenticated<User>) -> laravel::Result<Redirect> {
+    if !user.role.is_staff() {
+        return Err(laravel::abort(403));
+    }
+
+    let Ok(token) = std::env::var("TELEGRAM_BOT_TOKEN") else {
+        let _ = inertia::flash(
+            "toast",
+            "TELEGRAM_BOT_TOKEN is not set in .env yet. Use the Telegram simulator below or add a bot token.",
+        );
+        return Ok(redirect!(index));
+    };
+    let token = token.trim().to_string();
+    if token.is_empty() {
+        let _ = inertia::flash("toast", "TELEGRAM_BOT_TOKEN is empty in .env.");
+        return Ok(redirect!(index));
+    }
+
+    let Ok(client) = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(10))
+        .build()
+    else {
+        let _ = inertia::flash("toast", "Could not initialize HTTP client for Telegram polling.");
+        return Ok(redirect!(index));
+    };
+    let url = format!("https://api.telegram.org/bot{token}/getUpdates?limit=10&timeout=1");
+    let count = match client.get(url).send().await {
+        Ok(resp) => resp
+            .json::<serde_json::Value>()
+            .await
+            .ok()
+            .and_then(|d| d["result"].as_array().map(|a| a.len()))
+            .unwrap_or(0),
+        Err(_) => {
+            let _ = inertia::flash("toast", "Telegram API unreachable right now; try again shortly.");
+            return Ok(redirect!(index));
+        }
+    };
+
+    let _ = inertia::flash(
+        "toast",
+        format!("Telegram long-poll checked: {count} update(s) received."),
+    );
+    Ok(redirect!(index))
+}
+
+async fn process_voice_turn(
+    user: &User,
+    sess: &mut VoiceSession,
+    text: &str,
+) -> laravel::Result<(String, String, Option<String>)> {
+    let today_iso = laravel::now().to_string()[..10].to_string();
+    let provider = active_speech_provider();
+    let slots = provider.extract_from_text(text, &today_iso).await;
+
+    let mut history = sess.transcript_json.as_array().cloned().unwrap_or_default();
+    history.push(json!({ "role": "farmer", "text": text }));
+
+    // 1. Check dues intent
+    if slots.intent == "check_dues" {
+        let farmer = match sess.farmer_id {
+            Some(fid) => Farmer::find(fid).await?,
+            None => None,
+        };
+        let (hi, en) = match farmer {
+            Some(f) => {
+                let rupees = f.dues_paise as f64 / 100.0;
+                (
+                    format!("{} जी, आपका कुल बकाया खाता ₹{:.0} है।", f.name, rupees),
+                    format!("{}, your current khata balance due is ₹{:.0}.", f.name, rupees),
+                )
+            }
+            None => (
+                "कृपया पहले किसान चुनें ताकि मैं आपका बकाया खाता बता सकूँ।".to_string(),
+                "Please select a farmer first so I can look up khata dues.".to_string(),
+            ),
+        };
+        history.push(json!({ "role": "assistant", "text": hi }));
+        update!(sess {
+            transcript_json: json!(history)
+        })
+        .await?;
+        return Ok((hi, en, None));
+    }
+
+    // 2. Check turn / queue status intent
+    if slots.intent == "check_turn" {
+        let farmer_id = sess.farmer_id;
+        let latest = match farmer_id {
+            Some(fid) => {
+                Booking::query()
+                    .filter(Booking::farmer_id.eq(fid) & Booking::deleted_at.is_null())
+                    .order_by(Booking::created_at.desc())
+                    .first()
+                    .await?
+            }
+            None => None,
+        };
+        let (hi, en) = match latest {
+            Some(b) => (
+                format!(
+                    "आपकी बुकिंग {} की स्थिति '{}' है और कतार में {} प्राथमिकता अंक हैं।",
+                    b.booking_code, b.status, b.priority_score
+                ),
+                format!(
+                    "Your booking {} is currently '{}' with {} priority points in the fair queue.",
+                    b.booking_code, b.status, b.priority_score
+                ),
+            ),
+            None => (
+                "अभी आपकी कोई सक्रिय बुकिंग नहीं मिली। क्या आप नई मशीन बुक करना चाहते हैं?".to_string(),
+                "No active booking found yet. Would you like to book a machine?".to_string(),
+            ),
+        };
+        history.push(json!({ "role": "assistant", "text": hi }));
+        update!(sess {
+            transcript_json: json!(history)
+        })
+        .await?;
+        return Ok((hi, en, None));
+    }
+
+    // 3. Confirmation step: ONLY book after explicit "yes" / "हाँ" (and idempotent!)
+    if sess.awaiting_confirm {
+        if slots.intent == "confirm_yes" {
+            if let Some(existing_bid) = sess.booking_id
+                && let Some(existing) = Booking::find(existing_bid).await?
+            {
+                let hi = format!("आपकी बुकिंग {} पहले ही दर्ज हो चुकी है।", existing.booking_code);
+                let en = format!("Booking {} is already confirmed.", existing.booking_code);
+                return Ok((hi, en, Some(existing.booking_code)));
+            }
+
+            let farmer_id = sess.farmer_id.unwrap_or(1);
+            let service_slug = sess.service_slug.as_deref().unwrap_or("tractor_rotavator");
+            let service = RentalService::first_where(RentalService::slug.eq(service_slug))
+                .await?
+                .expect("service exists");
+            let preferred_date = sess
+                .preferred_date
+                .unwrap_or_else(|| today_iso.parse().expect("valid date"));
+            let code = format!("DH-{}", str::ulid().to_string()[..6].to_uppercase());
+
+            let booking = create!(Booking {
+                ulid: str::ulid(),
+                booking_code: &code,
+                farmer_id,
+                field_id: sess.field_id,
+                service_id: service.id,
+                requested_by_user_id: Some(user.id),
+                crop: sess.crop.as_deref(),
+                preferred_date,
+                status: "asked",
+                source: &sess.channel,
+                priority_score: 0i32,
+                quoted_rate_paise: service.rate_paise,
+            })
+            .await?;
+
+            let hi = format!(
+                "धन्यवाद! आपकी बुकिंग {} ({}) तारीख {} के लिए दर्ज हो गई है।",
+                booking.booking_code, service.name_hi, preferred_date
+            );
+            let en = format!(
+                "Booked! Code {} for {} on {}.",
+                booking.booking_code, service.name_en, preferred_date
+            );
+            history.push(json!({ "role": "assistant", "text": hi }));
+            update!(sess {
+                status: "booked",
+                awaiting_confirm: false,
+                booking_id: Some(booking.id),
+                transcript_json: json!(history),
+            })
+            .await?;
+
+            dharti::record_audit(
+                Some(user.id),
+                "user",
+                "voice.booking_confirmed",
+                "booking",
+                booking.id.to_string(),
+                format!("Booked {} via {}", booking.booking_code, sess.channel),
+                None,
+                None,
+                Some(json!({ "service": service.slug, "date": preferred_date.to_string() })),
+            )
+            .await?;
+
+            return Ok((hi, en, Some(booking.booking_code)));
+        } else if slots.intent == "confirm_no" {
+            let hi = "ठीक है, बुकिंग रद्द कर दी गई। आप नई मशीन या तारीख बता सकते हैं।".to_string();
+            let en = "Okay, cancelled. Tell me which machine or date you would like instead.".to_string();
+            history.push(json!({ "role": "assistant", "text": hi }));
+            update!(sess {
+                awaiting_confirm: false,
+                service_slug: None,
+                preferred_date: None,
+                crop: None,
+                transcript_json: json!(history),
+            })
+            .await?;
+            return Ok((hi, en, None));
+        }
+    }
+
+    // 4. Fill any extracted blanks into the session
+    let mut updated_any = false;
+    let mut service_slug = sess.service_slug.clone();
+    let mut field_id = sess.field_id;
+    let mut preferred_date = sess.preferred_date;
+    let mut crop = sess.crop.clone();
+
+    if service_slug.is_none() && slots.service_slug.is_some() {
+        service_slug = slots.service_slug;
+        updated_any = true;
+    }
+    if preferred_date.is_none()
+        && let Some(ref iso) = slots.date_iso
+        && let Ok(parsed) = iso.parse::<laravel::time::civil::Date>()
+    {
+        preferred_date = Some(parsed);
+        updated_any = true;
+    }
+    if crop.is_none() && slots.crop.is_some() {
+        crop = slots.crop;
+        updated_any = true;
+    }
+    if field_id.is_none()
+        && let Some(fid) = sess.farmer_id
+    {
+        let fields = Field::query()
+            .filter(Field::farmer_id.eq(fid) & Field::deleted_at.is_null())
+            .get()
+            .await?;
+        if let Some(hint) = slots.field_hint.as_deref() {
+            if let Some(matched) = fields
+                .iter()
+                .find(|f| f.name.to_lowercase().contains(&hint.to_lowercase()))
+            {
+                field_id = Some(matched.id);
+                updated_any = true;
+            }
+        } else if fields.len() == 1 {
+            field_id = Some(fields[0].id);
+            updated_any = true;
+        } else if !fields.is_empty() && !text.is_empty() {
+            // Match directly against farmer's field names
+            let lower = text.to_lowercase();
+            if let Some(matched) = fields.iter().find(|f| lower.contains(&f.name.to_lowercase())) {
+                field_id = Some(matched.id);
+                updated_any = true;
+            }
+        }
+    }
+
+    let unclear_count = if !updated_any && slots.intent == "unclear" {
+        sess.unclear_count + 1
+    } else {
+        0
+    };
+
+    // 2-unclear-answer fallback -> escalate cleanly to Manager callback in Unified Intake Inbox!
+    if unclear_count >= 2 {
+        let farmer = match sess.farmer_id {
+            Some(fid) => Farmer::find(fid).await?,
+            None => None,
+        };
+        let summary = format!(
+            "Voice assistant escalated after 2 unclear replies ({})",
+            farmer.as_ref().map(|f| f.name.as_str()).unwrap_or("Farmer")
+        );
+        create!(IntakeItem {
+            ulid: str::ulid(),
+            channel: &sess.channel,
+            farmer_id: sess.farmer_id,
+            phone: farmer.as_ref().map(|f| f.phone.as_str()),
+            sender_name: farmer.as_ref().map(|f| f.name.as_str()),
+            telegram_chat_id: sess.external_chat_id,
+            summary: &summary,
+            transcript: Some(text),
+            status: "open",
+        })
+        .await?;
+
+        let hi = "माफ़ कीजिए, मैं ठीक से समझ नहीं पाया। मैंने प्रबंधक को कॉलबैक के लिए आपका संदेश भेज दिया है — वे जल्द आपको फ़ोन करेंगे।"
+            .to_string();
+        let en = "Sorry, I could not catch that twice. I have queued a Manager callback in the inbox — they will call you shortly.".to_string();
+        history.push(json!({ "role": "assistant", "text": hi }));
+        update!(sess {
+            unclear_count,
+            status: "escalated",
+            transcript_json: json!(history),
+        })
+        .await?;
+        return Ok((hi, en, None));
+    }
+
+    // Ask ONE missing blank at a time: who -> service -> field -> date -> crop
+    let (hi, en, awaiting_confirm) = if sess.farmer_id.is_none() {
+        (
+            "कृपया अपना नाम या किसान चुनें।".to_string(),
+            "Who is this booking for? Please select a farmer.".to_string(),
+            false,
+        )
+    } else if service_slug.is_none() {
+        (
+            "आपको कौन सी मशीन चाहिए? (ट्रैक्टर, सीड ड्रिल, हार्वेस्टर, स्ट्रॉ रीपर, स्प्रेयर या वाटर पंप)".to_string(),
+            "Which machine do you need? (Tractor, Seed Drill, Harvester, Straw Reaper, Sprayer, or Water Pump)"
+                .to_string(),
+            false,
+        )
+    } else if field_id.is_none() {
+        let fields = Field::query()
+            .filter(Field::farmer_id.eq(sess.farmer_id.unwrap_or(0)) & Field::deleted_at.is_null())
+            .get()
+            .await?;
+        if let Some(first) = fields.first() {
+            field_id = Some(first.id);
+            if preferred_date.is_none() {
+                (
+                    format!("खेत '{}' चुना गया। किस दिन मशीन चाहिए? (जैसे आज, कल या परसों)", first.name),
+                    format!(
+                        "Selected field '{}'. Which day do you need it? (e.g. today, tomorrow, or YYYY-MM-DD)",
+                        first.name
+                    ),
+                    false,
+                )
+            } else if crop.is_none() {
+                (
+                    "कौन सी फसल के लिए काम करवाना है? (जैसे सोयाबीन, गेहूँ या चना)".to_string(),
+                    "Which crop is this for? (e.g. Soybean, Wheat, or Gram)".to_string(),
+                    false,
+                )
+            } else {
+                build_readback(
+                    sess.farmer_id,
+                    service_slug.as_deref(),
+                    field_id,
+                    preferred_date,
+                    crop.as_deref(),
+                )
+                .await?
+            }
+        } else {
+            (
+                "कृपया खेत का नाम बताएं (या पहले खेत जोड़ें)।".to_string(),
+                "Which field is this for?".to_string(),
+                false,
+            )
+        }
+    } else if preferred_date.is_none() {
+        (
+            "आपको किस दिन मशीन चाहिए? (जैसे आज, कल, परसों या तारीख)".to_string(),
+            "Which date do you need the machine? (today, tomorrow, or YYYY-MM-DD)".to_string(),
+            false,
+        )
+    } else if crop.is_none() {
+        (
+            "कौन सी फसल के लिए काम करवाना है? (सोयाबीन, गेहूँ, चना या प्याज़)".to_string(),
+            "Which crop is this for? (Soybean, Wheat, Gram, or Onion)".to_string(),
+            false,
+        )
+    } else {
+        build_readback(
+            sess.farmer_id,
+            service_slug.as_deref(),
+            field_id,
+            preferred_date,
+            crop.as_deref(),
+        )
+        .await?
+    };
+
+    history.push(json!({ "role": "assistant", "text": hi }));
+    update!(sess {
+        service_slug: service_slug.as_deref(),
+        field_id,
+        preferred_date,
+        crop: crop.as_deref(),
+        unclear_count,
+        awaiting_confirm,
+        transcript_json: json!(history),
+    })
+    .await?;
+
+    Ok((hi, en, None))
+}
+
+async fn build_readback(
+    farmer_id: Option<u64>,
+    service_slug: Option<&str>,
+    field_id: Option<u64>,
+    preferred_date: Option<laravel::time::civil::Date>,
+    crop: Option<&str>,
+) -> laravel::Result<(String, String, bool)> {
+    let farmer_name = match farmer_id {
+        Some(id) => Farmer::find(id)
+            .await?
+            .map(|f| f.name)
+            .unwrap_or_else(|| "Kisan".into()),
+        None => "Kisan".into(),
+    };
+    let (svc_hi, svc_en) = match service_slug {
+        Some(slug) => RentalService::first_where(RentalService::slug.eq(slug))
+            .await?
+            .map(|s| (s.name_hi, s.name_en))
+            .unwrap_or_else(|| ("मशीन".into(), "Machine".into())),
+        None => ("मशीन".into(), "Machine".into()),
+    };
+    let field_name = match field_id {
+        Some(id) => Field::find(id).await?.map(|f| f.name).unwrap_or_else(|| "खेत".into()),
+        None => "खेत".into(),
+    };
+    let date_str = preferred_date.map(|d| d.to_string()).unwrap_or_default();
+    let crop_str = crop.unwrap_or("Soybean");
+
+    let hi = format!(
+        "कृपया पुष्टि करें: {farmer_name} जी के '{field_name}' खेत में {crop_str} फसल के लिए {svc_hi}, तारीख {date_str}। क्या मैं बुकिंग पक्की कर दूँ? (हाँ / नहीं बोलें)"
+    );
+    let en = format!(
+        "Please confirm: {svc_en} for {farmer_name} on '{field_name}' ({crop_str}) for {date_str}. Say Yes to book."
+    );
+    Ok((hi, en, true))
+}
+
+fn normalize_phone(raw: &str) -> String {
+    let digits: String = raw.chars().filter(char::is_ascii_digit).collect();
+    if digits.len() > 10 {
+        digits[digits.len() - 10..].to_string()
+    } else {
+        digits
+    }
+}

@@ -5,4 +5,6 @@ pub mod bookings;
 pub mod farmers;
 pub mod home;
 pub mod jobs;
+pub mod owner_dashboard;
 pub mod schedule;
+pub mod voice;

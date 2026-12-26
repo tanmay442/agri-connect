@@ -79,6 +79,7 @@ pub struct Farmer {
     pub group_approved: bool,
     #[default]
     pub dues_paise: i64,
+    pub telegram_chat_id: Option<i64>,
     pub notes: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,

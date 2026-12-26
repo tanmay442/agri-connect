@@ -1,7 +1,7 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::prelude::*;
 
-use crate::http::handlers::{auth, baarish, billing, bookings, farmers, home, jobs, schedule};
+use crate::http::handlers::{auth, baarish, billing, bookings, farmers, home, jobs, owner_dashboard, schedule, voice};
 
 pub fn routes(route: &mut Router) {
     route.get("/", async || Redirect::to("/home"));
@@ -58,6 +58,21 @@ pub fn routes(route: &mut Router) {
         route.post("/baarish/propose", baarish::propose);
         route.post("/baarish/{baarish_plan}/approve", baarish::approve);
         route.post("/baarish/{baarish_plan}/reject", baarish::reject);
+
+        // Phase 3: Voice Assistant (Web Mic + Gemini swappable) & Unified Telegram/Missed-Call Inbox
+        route.get("/voice", voice::index);
+        route.post("/voice/turn", voice::turn);
+        route.post("/voice/reset", voice::reset);
+        route.post("/intake/missed-call", voice::simulate_missed_call);
+        route.post("/intake/telegram/contact", voice::simulate_telegram_contact);
+        route.post("/intake/telegram/message", voice::simulate_telegram_message);
+        route.post("/intake/telegram/poll", voice::poll_telegram_once);
+        route.post("/intake/{intake_item}/resolve", voice::resolve_intake);
+
+        // Phase 3: Owner Financial Dashboard & CSV Export
+        route.get("/dashboard", owner_dashboard::index);
+        route.post("/dashboard/entries", owner_dashboard::store_entry);
+        route.get("/dashboard/export.csv", owner_dashboard::export_csv);
     });
 
     route.fallback(async || laravel::abort(404));

@@ -2,6 +2,7 @@ mod booking;
 mod farmer;
 mod fleet;
 mod operations;
+mod phase3;
 mod user;
 
 pub use booking::{Assignment, AuditLog, Booking, ScoreBreakdown, compute_priority_score};
@@ -13,4 +14,5 @@ pub use operations::{
     BaarishPlan, Bill, BillAdjustment, DEFAULT_UPI_ID, DEFAULT_UPI_NAME, FieldJob, FuelLog, JumpRequest, KhataPayment,
     build_upi_uri,
 };
+pub use phase3::{FinancialEntry, IntakeItem, VoiceSession};
 pub use user::{User, UserFactory, UserRole};
